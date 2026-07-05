@@ -1,0 +1,16 @@
+You have an image generation tool. Use it to create 5 PNG images for an anime farming game. Save each file EXACTLY at the given relative path under the current working directory (create directories if needed). Do not create any other files.
+
+GLOBAL STYLE for all images: high-quality anime illustration, soft pastel watercolor storybook aesthetic, gentle warm lighting, clean delicate lineart, dreamy ethereal beauty, cozy rural fantasy, kawaii, no text, no watermark, no signature.
+
+1) assets/portraits/suzu.png — Bust portrait of a single anime girl: cheerful general-store shopkeeper, short tangerine-orange bob hair with one ahoge, warm amber eyes, mint-green apron dress over a cream blouse, small coin-purse necklace, bright warm smile, facing slightly toward viewer, soft cream-yellow pastel background with subtle sparkles. Square 1024x1024.
+
+2) assets/portraits/karin.png — Bust portrait of a single anime girl: gentle florist, long sakura-pink twin-tails, rose-pink eyes, white dress with a pink floral apron, small flower hairpin, soft shy smile, holding a small tulip, pastel pink background with drifting petals. Square 1024x1024.
+
+3) assets/portraits/yukino.png — Bust portrait of a single anime girl: quiet fisher girl, long straight silver-blue hair, deep blue eyes, navy sailor-collar dress with a white ribbon, small fish-shaped hairclip, serene subtle smile, pastel blue background with soft light bokeh like reflections on water. Square 1024x1024.
+
+4) assets/portraits/mahiru.png — Bust portrait of a single anime girl: energetic miner, golden-blonde high ponytail, orange-brown eyes, tan overalls over a yellow shirt, goggles pushed up on her head, a small bandage on one cheek, confident grin, pastel amber background with tiny crystal sparkles. Square 1024x1024.
+
+5) assets/title_keyart.png — Wide scenic key visual for a game title screen: dreamy pastel anime landscape of a small farm valley at dawn — cherry blossom trees, a little wooden farmhouse with warm glowing windows, soft mist over a small pond, distant lavender mountains, drifting petals, a morning star still visible in a peach-and-lavender sky. No characters, no text. Landscape orientation, widest size available (e.g. 1536x1024).
+
+After ALL images are saved, verify each file exists and print a final line: DONE followed by the list of files.
+If your image generation tool is unavailable, print exactly NO_IMAGE_TOOL and stop immediately.

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星语谷物语 · StarWhisper Valley</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 世界画布 -->
+  <canvas id="world"></canvas>
+
+  <!-- 游戏内 HUD -->
+  <div id="hud" class="hidden">
+    <!-- 右上角：木牌时钟 -->
+    <div id="clockSign" class="panel sign">
+      <div class="sign-nails"><i></i><i></i></div>
+      <div id="clockDate" class="clock-date">春 · 第 1 天</div>
+      <div class="clock-mid">
+        <div id="skyDial"><div id="dialDisc"><span id="dialSun">☀️</span><span id="dialMoon">🌙</span></div></div>
+        <div class="clock-right">
+          <div id="clockTime" class="clock-time">6:00</div>
+          <div id="clockWeather" class="clock-weather">🌤 晴</div>
+        </div>
+      </div>
+      <div class="clock-money"><span class="coin-ico"></span><span id="moneyNum">500</span></div>
+    </div>
+
+    <!-- 右下角：体力 -->
+    <div id="energyWrap" title="体力">
+      <div id="energyBar"><div id="energyFill"></div></div>
+      <div id="energyLabel">🍃</div>
+    </div>
+
+    <!-- 底部物品栏 -->
+    <div id="hotbar" class="panel"></div>
+    <div id="hotbarName"></div>
+
+    <!-- 提示 toasts -->
+    <div id="toasts"></div>
+  </div>
+
+  <!-- 对话框 -->
+  <div id="dialogue" class="hidden">
+    <div class="dlg-portrait-wrap"><div id="dlgPortrait"></div></div>
+    <div class="panel dlg-panel">
+      <div id="dlgName" class="dlg-name">小铃</div>
+      <div id="dlgHearts" class="dlg-hearts"></div>
+      <div id="dlgText" class="dlg-text"></div>
+      <div class="dlg-next">▼</div>
+    </div>
+  </div>
+
+  <!-- 通用模态：商店 / 菜单 / 出货箱 / 晨报 / 信件 / 确认 -->
+  <div id="modalRoot" class="hidden"></div>
+
+  <!-- 标题画面 -->
+  <div id="title">
+    <div id="titleArt"></div>
+    <canvas id="titleFx"></canvas>
+    <div id="titleCenter">
+      <h1 id="titleLogo">星语谷物语</h1>
+      <div id="titleSub">— StarWhisper Valley —</div>
+      <div class="panel" id="titleMenu">
+        <button class="btn primary" id="btnNew">🌱 新的旅程</button>
+        <button class="btn" id="btnContinue">📖 继续旅程</button>
+        <div id="titleHint">建议使用 Chrome 浏览器 · 全屏体验最佳</div>
+      </div>
+    </div>
+    <div id="titleVer">ver 1.0 · 献给热爱田园的你</div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/portraits.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
