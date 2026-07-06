@@ -9,6 +9,7 @@ const MAIN = (() => {
   const tctx = titleFx.getContext('2d');
   let dpr = 1, cw = 0, chh = 0, scale = 1;
   let ground = null, lightCv = null, lightCtx = null, vignette = null;
+  let mini = null, showMap = false;
   const cam = { x: 0, y: 0 };
   const keys = {};
   const mouse = { x: 0, y: 0, down: false };
@@ -53,7 +54,12 @@ const MAIN = (() => {
     inPlay = true;
     if (isNew) UI.toast('用锄头开垦农田，种下第一颗种子吧！', '🌱');
   }
-  function rebake() { ground = ART.bakeGround(WORLD, GAME.season()); }
+  function rebake() {
+    ground = ART.bakeGround(WORLD, GAME.season());
+    mini = document.createElement('canvas');
+    mini.width = WORLD.W * 3; mini.height = WORLD.H * 3;
+    mini.getContext('2d').drawImage(ground, 0, 0, mini.width, mini.height);
+  }
 
   /* ================= 输入 ================= */
   const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
@@ -66,6 +72,11 @@ const MAIN = (() => {
       if (e.code === 'Escape') {
         if (!UI.escape() && inPlay) UI.openMenu();
         e.preventDefault(); return;
+      }
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        if (inPlay && !UI.isBlocking()) { showMap = !showMap; AUDIO.sfx('ui'); }
+        return;
       }
       if (UI.isBlocking()) {
         if (['Space', 'Enter', 'KeyX', 'KeyC'].includes(e.code) && UI.dialogueActive) { UI.advanceDialogue(); e.preventDefault(); }
@@ -202,6 +213,12 @@ const MAIN = (() => {
     sprites.push({ y: (WORLD.bin.ty + 1) * T - 8, d: () => ART.drawBin(ctx, WORLD.bin.tx, WORLD.bin.ty, ts, GAME.bin.length > 0) });
     sprites.push({ y: (WORLD.fountain.ty + 2) * T, d: () => ART.drawFountain(ctx, WORLD.fountain.tx, WORLD.fountain.ty, ts) });
     for (const l of WORLD.lamps) sprites.push({ y: (l.ty + 1) * T - 6, d: () => ART.drawLamp(ctx, l.tx, l.ty, night, ts) });
+    sprites.push({ y: (WORLD.shrine.ty + WORLD.shrine.h) * T - 4, d: () => ART.drawShrine(ctx, WORLD.shrine, ts, night) });
+    sprites.push({ y: (WORLD.starStone.ty + 1) * T - 4, d: () => ART.drawStarStone(ctx, WORLD.starStone, ts, night) });
+    for (const a of WORLD.animals) {
+      if (a.x < (x0 - 1) * T || a.x > (x1 + 1) * T || a.y < (y0 - 1) * T || a.y > (y1 + 1) * T) continue;
+      sprites.push({ y: a.y, d: () => ART.drawAnimal(ctx, a, ts) });
+    }
     for (const fc of WORLD.fences) sprites.push({ y: (fc.ty + 1) * T - 14, d: () => ART.drawFence(ctx, fc.tx, fc.ty) });
     for (const tr of WORLD.trees) {
       if (tr.tx < x0 - 1 || tr.tx > x1 + 1 || tr.ty < y0 - 2 || tr.ty > y1 + 2) continue;
@@ -238,7 +255,33 @@ const MAIN = (() => {
     drawWeather(dt);
     drawLighting(ts);
     ctx.drawImage(vignette, 0, 0, cw, chh);
+    drawMinimap();
     drawFishingUI(ts);
+  }
+
+  /* ================= 小地图（Tab） ================= */
+  function drawMinimap() {
+    if (!showMap || !mini) return;
+    const pad = 8, mx = 14, my = chh - mini.height - 40;
+    ctx.fillStyle = 'rgba(251,243,230,.92)';
+    ART.rr(ctx, mx - pad, my - pad, mini.width + pad * 2, mini.height + pad * 2 + 22, 12); ctx.fill();
+    ctx.strokeStyle = '#8A6248'; ctx.lineWidth = 3;
+    ART.rr(ctx, mx - pad, my - pad, mini.width + pad * 2, mini.height + pad * 2 + 22, 12); ctx.stroke();
+    ctx.drawImage(mini, mx, my);
+    const k = 3 / T; // world px → mini px
+    const dot = (wx, wy, r, col) => { ART.ell(ctx, mx + wx * k, my + wy * k, r, r, col); };
+    for (const npc of Object.values(GAME.npcs)) if (npc.visible) dot(npc.x, npc.y, 2.6, '#F09CB8');
+    dot(GAME.cat.x, GAME.cat.y, 2.2, '#FFFFFF');
+    ctx.fillStyle = '#9AE8E0';
+    ART.star(ctx, mx + (WORLD.starStone.tx + 0.5) * 3, my + (WORLD.starStone.ty + 0.5) * 3, 3.4);
+    ctx.fillStyle = '#E86A5A';
+    ART.star(ctx, mx + (WORLD.shrine.tx + 1.5) * 3, my + (WORLD.shrine.ty + 1) * 3, 3.2);
+    // 玩家（金色呼吸点）
+    const tw = 3 + Math.sin(lastT / 300) * 0.8;
+    dot(GAME.player.x, GAME.player.y, tw + 1.5, 'rgba(255,255,255,.9)');
+    dot(GAME.player.x, GAME.player.y, tw, '#E9A83C');
+    ctx.fillStyle = '#8A6248'; ctx.font = '600 12px "PingFang SC",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('星语谷 · Tab 关闭', mx + mini.width / 2, my + mini.height + 15);
   }
 
   function drawTargetHint() {
@@ -357,6 +400,11 @@ const MAIN = (() => {
       spots.push({ ...toScreen((hs.tx + 5.1) * T, (hs.ty + 1.8) * T), r: 60 * scale, k: 0.65 });
       const sp = WORLD.shop; spots.push({ ...toScreen((sp.tx + 3) * T, (sp.ty + 3.2) * T), r: 80 * scale, k: 0.6 });
       for (const sh of WORLD.smallHouses) spots.push({ ...toScreen((sh.tx + 2) * T, (sh.ty + 2.2) * T), r: 55 * scale, k: 0.55 });
+      // 星之祠烛光 & 星见石辉光
+      const sr = WORLD.shrine;
+      spots.push({ ...toScreen((sr.tx + sr.w / 2) * T, (sr.ty + sr.h) * T - 20), r: 70 * scale, k: 0.5 });
+      const st = WORLD.starStone;
+      spots.push({ ...toScreen((st.tx + 0.5) * T, (st.ty + 0.4) * T), r: 90 * scale, k: 0.55 });
       for (const s of spots) {
         const g = lightCtx.createRadialGradient(s.x, s.y, s.r * 0.12, s.x, s.y, s.r);
         g.addColorStop(0, `rgba(255,255,255,${s.k})`); g.addColorStop(1, 'rgba(255,255,255,0)');

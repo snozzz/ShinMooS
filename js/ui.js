@@ -433,12 +433,22 @@ const UI = (() => {
     }).join('') + `</div>`;
     const crops = Object.keys(D.CROPS).map(c => 'crop_' + c);
     const fish = D.FISH.map(f => f.id);
-    const forage = Object.values(D.FORAGE).flat().map(f => f.id);
+    const forage = [...Object.values(D.FORAGE).flat(), ...Object.values(D.ZONE_FORAGE).flat()].map(f => f.id);
     const minerals = ['wood', 'stone', 'fiber', 'copper', 'silver', 'gold', 'crystal'];
-    const n = [...crops, ...fish, ...forage, ...minerals].filter(id => GAME.collected.has(id)).length;
-    const tot = crops.length + fish.length + forage.length + minerals.length;
+    const animals = D.ANIMALS.map(a => 'ani_' + a.id);
+    const aniName = id => { const m = D.ANIMALS.find(a => 'ani_' + a.id === id); return m ? m.name : id; };
+    const secA = (title, ids) => `<div class="help-sec">${title}</div><div class="dex-grid">` + ids.map(id => {
+      const known = GAME.collected.has(id);
+      return `<div class="dex-card${known ? '' : ' unknown'}">
+        ${known ? `<img src="${ART.icon(id, 44)}">` : `<div style="width:40px;height:40px;margin:0 auto;border-radius:50%;background:rgba(138,98,72,.18);line-height:40px;font-size:19px">?</div>`}
+        <div class="d-name">${known ? aniName(id) : '？？？'}</div>
+      </div>`;
+    }).join('') + `</div>`;
+    const n = [...crops, ...fish, ...forage, ...minerals, ...animals].filter(id => GAME.collected.has(id)).length;
+    const tot = crops.length + fish.length + forage.length + minerals.length + animals.length;
     body.innerHTML = `<div style="text-align:center;font-weight:700;color:var(--ink-soft);padding-top:8px">已收录 ${n} / ${tot}</div>`
-      + sec('🌾 作物', crops) + sec('🐟 鱼类', fish) + sec('🍄 采集', forage) + sec('⛏️ 矿石素材', minerals);
+      + sec('🌾 作物', crops) + sec('🐟 鱼类', fish) + sec('🍄 采集', forage) + sec('⛏️ 矿石素材', minerals)
+      + secA('🐾 野生动物（悄悄靠近观察）', animals);
   }
   function renderAch(body) {
     const s = GAME.achStats();
@@ -481,12 +491,18 @@ const UI = (() => {
       <div class="help-row"><b><kbd>G</kbd></b><span>把手中物品送给身边的人</span></div>
       <div class="help-row"><b><kbd>F</kbd></b><span>吃掉手中的食物</span></div>
       <div class="help-row"><b><kbd>E</kbd> / <kbd>Esc</kbd></b><span>打开 / 关闭手帐</span></div>
+      <div class="help-row"><b><kbd>Tab</kbd></b><span>小地图</span></div>
       <div class="help-sec">🌱 田园生活</div>
       <div class="help-row"><b>耕种</b><span>锄头开垦 → 播种 → 每天浇水 → 收获。雨天不用浇水～</span></div>
       <div class="help-row"><b>出货</b><span>小屋旁的出货箱，睡前放入，次日清晨结算金币</span></div>
       <div class="help-row"><b>钓鱼</b><span>在商店买鱼竿，面向水面抛竿；浮标下沉的瞬间点击，然后按住/松开左键让浮条追住鱼</span></div>
       <div class="help-row"><b>好感</b><span>每天聊天、送对方喜欢的礼物（按 G）会增加 ♥</span></div>
-      <div class="help-row"><b>体力</b><span>干活消耗体力，吃东西或睡觉恢复。凌晨 2 点会累倒哦</span></div>`;
+      <div class="help-row"><b>体力</b><span>干活消耗体力，吃东西或睡觉恢复。凌晨 2 点会累倒哦</span></div>
+      <div class="help-sec">🗺 更远的地方</div>
+      <div class="help-row"><b>森林深处</b><span>过了河上的木桥就是森林，尽头有一座星之祠，每天可以许一个愿，第二天会收到星星的祝福</span></div>
+      <div class="help-row"><b>海滩与大海</b><span>村庄以东是海滩，能捡到贝壳与海玻璃；栈桥尽头可以海钓</span></div>
+      <div class="help-row"><b>星见坡</b><span>东北石阶上去是观星台，星尘花开在那里；夜里去看看星见石吧</span></div>
+      <div class="help-row"><b>野生动物</b><span>兔子、小鹿、海鸥……放轻脚步靠近，就能记进图鉴；跑太快会吓跑它们</span></div>`;
   }
 
   /* ================= 晨报 ================= */
@@ -501,6 +517,7 @@ const UI = (() => {
           <div class="morning-day">${GAME.dateLabel()}</div>
           <div class="morning-weather">今日 ${D.WEATHER_ICO[GAME.weather]} ${D.WEATHER_CN[GAME.weather]} ｜ 明日预报 ${D.WEATHER_ICO[GAME.weatherTomorrow]} ${D.WEATHER_CN[GAME.weatherTomorrow]}</div>
           ${rows ? `<div class="ship-list">${rows}</div><div class="ship-total">出货收入 <span class="coin-s" style="width:16px;height:16px"></span>${report.total.toLocaleString()}</div>` : `<div class="morning-tip" style="margin-top:16px">出货箱昨晚是空的～</div>`}
+          ${report.blessing ? `<div style="margin-top:10px;font-size:14.5px;font-weight:700;color:var(--lake-deep)">⛩️ 星之祠的祝福 · ${{ fishing: '今日钓鱼手感极佳 🎣', harvest: '今日作物格外饱满 🌾', energy: '今晨浑身是劲 ✨' }[report.blessing]}</div>` : ''}
           <div class="morning-tip">🌟 ${tip}</div>
           <div style="margin:14px 0 20px"><button class="btn primary" id="morningGo">开始新的一天 ☀️</button></div>
         </div>

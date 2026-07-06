@@ -36,13 +36,15 @@ const GAME = (() => {
     G.time = { day: 1, seasonI: 0, year: 1, minutes: 360, abs: 1 };
     G.weather = 'sunny'; G.weatherTomorrow = rollWeather('spring');
     G.plots = {}; G.bin = [];
-    G.stats = { earned: 0, cropsHarvested: 0, fishCaught: 0, rocksBroken: 0, petCount: 0, caughtStar: false };
+    G.stats = { earned: 0, cropsHarvested: 0, fishCaught: 0, rocksBroken: 0, petCount: 0, caughtStar: false, wishes: 0, visitedStarHill: false };
     G.ach = new Set(); G.collected = new Set(); G.soldCrops = new Set();
     G.canUp = false; G.houseUp = false; G.hasRod = false; G.fishing = null;
+    G.wishedToday = false; G.buffToday = null;
     for (const id of Object.keys(D.NPCS)) G.npcs[id] = mkNpc(id);
     G.cat = { x: (WORLD.catHome.tx + 0.5) * T, y: (WORLD.catHome.ty + 0.8) * T, dir: 0, state: 'sit', phase: 0, waitT: 2, heartT: 0, petToday: false, tx: 0, ty: 0 };
     WORLD.rocks.length = 0; WORLD.weeds.length = 0;
     WORLD.dailyRegen(G.time.abs, season(), G.plots);
+    WORLD.spawnAnimals(season(), G.weather);
     AUDIO.setSeason('spring'); AUDIO.setWeather('sunny');
   }
   function mkNpc(id) {
@@ -257,13 +259,19 @@ const GAME = (() => {
       UI.confirm(`要睡觉了吗？<br><span style="font-size:13px;color:var(--ink-soft)">睡觉会保存游戏，第二天清晨 6:00 醒来</span>`, '睡觉 💤', () => endDay(false));
       return;
     }
+    // 7.5) 星之祠 · 星见石
+    const sr = WORLD.shrine;
+    if (tgt.tx >= sr.tx && tgt.tx < sr.tx + sr.w && tgt.ty >= sr.ty && tgt.ty < sr.ty + sr.h) { wishAtShrine(); return; }
+    const ss = WORLD.starStone;
+    if (Math.abs(tgt.tx - ss.tx) <= 1 && Math.abs(tgt.ty - ss.ty) <= 1) { gazeStars(); return; }
     // 8) 脚下采集物（站在上面）
     const ftx = Math.floor(p.x / T), fty = Math.floor(p.y / T);
     const fI2 = WORLD.forage.findIndex(f => f.tx === ftx && f.ty === fty);
     if (fI2 >= 0) { const f = WORLD.forage[fI2]; WORLD.forage.splice(fI2, 1); addItem(f.id, 1); AUDIO.sfx('pop'); }
   }
   function harvest(plot, c, def, tgt) {
-    const qty = def.qty || 1;
+    let qty = def.qty || 1;
+    if (G.buffToday === 'harvest' && Math.random() < 0.3) { qty += 1; MAIN.sparkle(tgt); }
     if (!addItem('crop_' + c.id, qty)) return;
     G.stats.cropsHarvested += qty;
     AUDIO.sfx('harvest'); MAIN.sparkle(tgt);
@@ -321,6 +329,98 @@ const GAME = (() => {
       checkAch();
     });
   }
+  /* ================= 星之祠 & 星见石 ================= */
+  function wishAtShrine() {
+    if (G.wishedToday) { UI.toast('今天已经许过愿了，星星在听着呢', '⛩️'); AUDIO.sfx('ui'); return; }
+    G.wishedToday = true;
+    G.stats.wishes = (G.stats.wishes || 0) + 1;
+    AUDIO.sfx('heart');
+    MAIN.sparkle({ tx: WORLD.shrine.tx + 1, ty: WORLD.shrine.ty });
+    MAIN.sparkle({ tx: WORLD.shrine.tx, ty: WORLD.shrine.ty + 1 });
+    UI.toast('你许下了一个心愿……', '🌠');
+    setTimeout(() => UI.toast('风铃轻轻响了一声，似乎被听见了。', '⛩️'), 1200);
+    checkAch();
+  }
+  const STAR_LINES = [
+    '风把云吹开了……今晚的星星，好像伸手就能摘到。',
+    '据说对着星见石许愿的人，会被星星记住名字。',
+    '海的尽头和天的尽头，在这里连成了一条线。',
+    '星见石微微发烫，像是攒了一整天的阳光。',
+    '爷爷的信里写过：把心事交给星星。',
+  ];
+  function gazeStars() {
+    AUDIO.sfx('ding');
+    if (isNight()) {
+      MAIN.sparkle({ tx: WORLD.starStone.tx, ty: WORLD.starStone.ty - 1 });
+      if (!G.stats.visitedStarHill) { G.stats.visitedStarHill = true; checkAch(); }
+    }
+    UI.toast(STAR_LINES[ri(0, STAR_LINES.length - 1)], '🌌');
+  }
+
+  /* ================= 野生动物 ================= */
+  const ANI_SPEED = { rabbit: 70, bird: 40, deer: 42, seagull: 36, frog: 80, squirrel: 130 };
+  const FLEE_SPEED = { rabbit: 175, bird: 34, deer: 125, seagull: 30, frog: 155, squirrel: 210 };
+  const FLEE_DUR = { rabbit: 2.6, bird: 1.7, deer: 3.4, seagull: 1.9, frog: 1.2, squirrel: 1.4 };
+  function updateAnimals(dt) {
+    const p = G.player;
+    for (let i = WORLD.animals.length - 1; i >= 0; i--) {
+      const a = WORLD.animals[i];
+      a.phase += dt * 6;
+      if (a.seedC === undefined) a.seedC = (a.x / 13 | 0) % 3;
+      const d = Math.hypot(p.x - a.x, p.y - a.y);
+      // 悄悄观察 → 图鉴
+      if (!a.observed && d < T * 3.2) {
+        a.observed = true;
+        const key = 'ani_' + a.type;
+        if (!G.collected.has(key)) {
+          G.collected.add(key);
+          const meta = D.ANIMALS.find(x => x.id === a.type);
+          UI.toast(`图鉴收录：${meta.name}`, meta.ico);
+          AUDIO.sfx('ding');
+          checkAch();
+        }
+      }
+      // 受惊逃跑
+      if (a.state !== 'flee' && d < (a.type === 'deer' ? T * 2.6 : T * 1.9)) {
+        a.state = 'flee'; a.fleeT = 0;
+        const ang = Math.atan2(a.y - p.y, a.x - p.x);
+        a.vx = Math.cos(ang); a.vy = Math.sin(ang);
+        if (a.type === 'bird' || a.type === 'seagull') { a.vx *= 0.35; a.vy *= 0.25; }
+        a.dir = a.vx < 0 ? 1 : 0;
+      }
+      if (a.state === 'flee') {
+        a.fleeT += dt; a.phase += dt * 10;
+        a.x += a.vx * FLEE_SPEED[a.type] * dt;
+        a.y += a.vy * FLEE_SPEED[a.type] * dt;
+        const canPass = a.type === 'bird' || a.type === 'seagull' || a.type === 'frog';
+        if (!canPass && WORLD.isBlocked(a.x / T | 0, a.y / T | 0)) { a.vx = -a.vx; a.vy = -a.vy; a.dir = a.vx < 0 ? 1 : 0; }
+        const dur = FLEE_DUR[a.type];
+        if (a.fleeT > dur * 0.55) a.alpha = Math.max(0, 1 - (a.fleeT - dur * 0.55) / (dur * 0.45));
+        if (a.fleeT >= dur) {
+          if (a.type === 'frog' && WORLD.isWater(a.x / T | 0, a.y / T | 0)) { MAIN.ripple({ tx: a.x / T | 0, ty: a.y / T | 0 }, 0.6); AUDIO.sfx('splash'); }
+          WORLD.animals.splice(i, 1);
+        }
+        continue;
+      }
+      // 闲逛
+      if (a.waitT > 0) { a.waitT -= dt; a.state = 'idle'; continue; }
+      if (a.state === 'idle') {
+        a.state = 'hop';
+        const ang = Math.random() * Math.PI * 2;
+        a.vx = Math.cos(ang); a.vy = Math.sin(ang) * 0.6;
+        a.dir = a.vx < 0 ? 1 : 0;
+        a.moveT = 0.4 + Math.random() * 0.9;
+      } else {
+        const sp = ANI_SPEED[a.type];
+        const nx = a.x + a.vx * sp * dt, ny = a.y + a.vy * sp * dt;
+        if (!WORLD.isBlocked(nx / T | 0, ny / T | 0)) { a.x = nx; a.y = ny; }
+        else { a.vx = -a.vx; a.vy = -a.vy; a.dir = a.vx < 0 ? 1 : 0; }
+        a.moveT -= dt;
+        if (a.moveT <= 0) { a.state = 'idle'; a.waitT = 1.5 + Math.random() * 3.5; }
+      }
+    }
+  }
+
   function petCat() {
     const c = G.cat;
     AUDIO.sfx('meow'); c.heartT = 1;
@@ -366,7 +466,7 @@ const GAME = (() => {
     const F = G.fishing; if (!F) return;
     F.t += dt;
     if (F.phase === 'cast') {
-      if (F.t > 0.7) { F.phase = 'wait'; F.t = 0; F.waitDur = rnd(1.2, 4); AUDIO.sfx('splash'); MAIN.ripple(F.spot); }
+      if (F.t > 0.7) { F.phase = 'wait'; F.t = 0; F.waitDur = rnd(1.2, 4) * (G.buffToday === 'fishing' ? 0.5 : 1); AUDIO.sfx('splash'); MAIN.ripple(F.spot); }
     } else if (F.phase === 'wait') {
       if (Math.random() < dt * 0.7) MAIN.ripple(F.spot, 0.3);
       if (F.t > F.waitDur) { F.phase = 'bite'; F.t = 0; AUDIO.sfx('bite'); MAIN.ripple(F.spot, 1); }
@@ -412,6 +512,7 @@ const GAME = (() => {
     if (down && F.phase === 'bite') {
       F.phase = 'reel'; F.t = 0;
       F.fish = pickFish(F.zone);
+      if (G.buffToday === 'fishing') F.fish = { ...F.fish, diff: F.fish.diff * 0.85 };
       F.fishPos = 0.6; F.fishTarget = 0.5; F.barPos = 0.1; F.barVel = 0; F.progress = 0.32;
       AUDIO.sfx('splash');
       return true;
@@ -521,9 +622,11 @@ const GAME = (() => {
     p.blink = p.blinkT < 0.12;
     // 钓鱼
     updateFishing(dt);
-    // NPC & 猫
+    // NPC & 猫 & 野生动物
     for (const npc of Object.values(G.npcs)) updateNpc(npc, dt);
     updateCat(dt);
+    updateAnimals(dt);
+    AUDIO.setBeach(p.x > 60 * T);
     UI.updateClock();
   }
   function blockedAt(px, py) {
@@ -606,12 +709,18 @@ const GAME = (() => {
           }
         }
       }
+      // 昨夜心愿 → 今日祝福
+      G.buffToday = G.wishedToday ? ['fishing', 'harvest', 'energy'][ri(0, 2)] : null;
+      G.wishedToday = false;
+      report.blessing = G.buffToday;
       // 世界刷新
       WORLD.dailyRegen(t.abs, sea, G.plots);
+      WORLD.spawnAnimals(sea, G.weather);
       // 体力
       const h = hourF();
       G.player.energy = passedOut ? Math.floor(G.player.maxEnergy * 0.6)
         : h >= 24 ? Math.floor(G.player.maxEnergy * 0.85) : G.player.maxEnergy;
+      if (G.buffToday === 'energy') G.player.energy = Math.floor(G.player.maxEnergy * 1.2);
       t.minutes = 360;
       // NPC / 猫 重置
       for (const npc of Object.values(G.npcs)) { npc.talked = false; npc.gifted = false; npc.visible = false; }
@@ -692,7 +801,12 @@ const GAME = (() => {
       if (lv > best) best = lv;
       if (lv < 5) all5 = false;
     }
-    return { ...G.stats, bestHearts: best, allHearts5: all5, shippedCrops: G.soldCrops.size, year: G.time.year };
+    const observedAnimals = D.ANIMALS.filter(a => G.collected.has('ani_' + a.id)).length;
+    const beachSet = ['sakurashell', 'starfishy', 'seaglass'].every(id => G.collected.has(id));
+    return {
+      ...G.stats, bestHearts: best, allHearts5: all5, shippedCrops: G.soldCrops.size, year: G.time.year,
+      observedAnimals, beachSet, wishes: G.stats.wishes || 0, visitedStarHill: !!G.stats.visitedStarHill,
+    };
   }
   function checkAch() {
     const s = achStats();
@@ -722,6 +836,7 @@ const GAME = (() => {
       trees: WORLD.trees.map(t => ({ tx: t.tx, ty: t.ty, type: t.type, hp: t.hp, stump: t.stump, regrowDay: t.regrowDay })),
       rocks: WORLD.rocks, weeds: WORLD.weeds, forage: WORLD.forage,
       petToday: G.cat.petToday,
+      wishedToday: G.wishedToday, buffToday: G.buffToday,
       options: G.options,
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) { console.warn('save failed', e); }
@@ -746,7 +861,11 @@ const GAME = (() => {
     WORLD.weeds.length = 0; for (const w of d.weeds) WORLD.weeds.push(w);
     WORLD.forage.length = 0; for (const f of d.forage) WORLD.forage.push(f);
     G.cat.petToday = !!d.petToday;
+    G.wishedToday = !!d.wishedToday; G.buffToday = d.buffToday || null;
+    if (G.stats.wishes === undefined) G.stats.wishes = 0;
+    if (G.stats.visitedStarHill === undefined) G.stats.visitedStarHill = false;
     G.options = d.options || { music: true, sfx: true };
+    WORLD.spawnAnimals(season(), G.weather);
     AUDIO.setSeason(season()); AUDIO.setWeather(G.weather);
     AUDIO.setMusicOn(G.options.music); AUDIO.setSfxOn(G.options.sfx);
     return true;

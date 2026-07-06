@@ -66,6 +66,41 @@ D.FISH = [
   { id: 'fish_snowcod', name: '雪鳕',     seasons: ['winter'],          zone: '*',     time: '*',     sell: 90,  diff: 1.6, w: 15 },
   { id: 'fish_aurora',  name: '极光鱼',   seasons: ['winter'],          zone: 'river', time: 'night', sell: 180, diff: 2.5, w: 7 },
   { id: 'fish_star',    name: '星之鱼',   seasons: ['*'],               zone: '*',     time: 'night', sell: 250, diff: 3.0, w: 2, rare: true },
+  /* 海洋鱼（东部大海 / 栈桥） */
+  { id: 'fish_sardine', name: '沙丁鱼',   seasons: ['*'],               zone: 'ocean', time: '*',     sell: 40,  diff: 1.0, w: 26 },
+  { id: 'fish_flounder',name: '比目鱼',   seasons: ['*'],               zone: 'ocean', time: '*',     sell: 85,  diff: 1.5, w: 14 },
+  { id: 'fish_seabream',name: '红鲷鱼',   seasons: ['*'],               zone: 'ocean', time: 'day',   sell: 110, diff: 1.8, w: 12 },
+  { id: 'fish_lantern', name: '灯笼鱼',   seasons: ['*'],               zone: 'ocean', time: 'night', sell: 140, diff: 2.2, w: 8 },
+];
+
+/* ----------------------------------------------------------
+   区域采集物（不分季节，每日在对应场景刷新）
+---------------------------------------------------------- */
+D.ZONE_FORAGE = {
+  beach:  [
+    { id: 'sakurashell', name: '樱贝',     sell: 55,  energy: 0 },
+    { id: 'starfishy',   name: '小海星',   sell: 60,  energy: 0 },
+    { id: 'seaglass',    name: '海玻璃',   sell: 75,  energy: 0 },
+  ],
+  forest: [
+    { id: 'pinecone',    name: '松果',     sell: 35,  energy: 8 },
+    { id: 'moonshroom',  name: '月光蘑菇', sell: 80,  energy: 25 },
+  ],
+  hill:   [
+    { id: 'stardust',    name: '星尘花',   sell: 120, energy: 0, flower: true },
+  ],
+};
+
+/* ----------------------------------------------------------
+   野生动物（靠近观察即可收录图鉴）
+---------------------------------------------------------- */
+D.ANIMALS = [
+  { id: 'rabbit',   name: '小白兔', ico: '🐰' },
+  { id: 'bird',     name: '三色雀', ico: '🐦' },
+  { id: 'deer',     name: '小鹿',   ico: '🦌' },
+  { id: 'seagull',  name: '海鸥',   ico: '🕊' },
+  { id: 'frog',     name: '青蛙',   ico: '🐸' },
+  { id: 'squirrel', name: '松鼠',   ico: '🐿' },
 ];
 
 /* ----------------------------------------------------------
@@ -101,6 +136,8 @@ for (const [cid, c] of Object.entries(D.CROPS)) {
   D.ITEMS['crop_' + cid] = { name: c.name, type: 'crop', crop: cid, sell: c.sell, energy: c.energy, icon: 'crop_' + cid, flower: !!c.flower };
 }
 for (const list of Object.values(D.FORAGE)) for (const f of list)
+  D.ITEMS[f.id] = { name: f.name, type: 'forage', sell: f.sell, energy: f.energy || 0, icon: f.id, flower: !!f.flower };
+for (const list of Object.values(D.ZONE_FORAGE)) for (const f of list)
   D.ITEMS[f.id] = { name: f.name, type: 'forage', sell: f.sell, energy: f.energy || 0, icon: f.id, flower: !!f.flower };
 for (const f of D.FISH)
   D.ITEMS[f.id] = { name: f.name, type: 'fish', sell: f.sell, icon: 'fish', fish: f };
@@ -161,7 +198,7 @@ D.NPCS = {
       { from: 8, to: 18, rect: [47, 9, 6, 5], label: '在花摊旁' },
       { from: 18, to: 20, rect: [44, 14, 7, 4], label: '在广场看花' },
     ],
-    loved: ['crop_tulip', 'crop_sunflower', 'crop_cosmos', 'crop_snowdrop', 'edelweiss', 'hairpin'],
+    loved: ['crop_tulip', 'crop_sunflower', 'crop_cosmos', 'crop_snowdrop', 'edelweiss', 'stardust', 'hairpin'],
     liked: t => !!t.flower || t.type === 'forage',
     disliked: ['fish_carp', 'fish_crawdad', 'stone'],
     dialog: {
@@ -189,7 +226,7 @@ D.NPCS = {
     schedule: [
       { from: 8, to: 19, rect: [27, 30, 8, 3], label: '在码头钓鱼' },
     ],
-    loved: ['fish_mooneel', 'fish_goldkoi', 'fish_aurora', 'fish_star', 'hairpin'],
+    loved: ['fish_mooneel', 'fish_goldkoi', 'fish_aurora', 'fish_star', 'fish_lantern', 'seaglass', 'hairpin'],
     liked: t => t.type === 'fish',
     disliked: ['copper', 'stone', 'fiber'],
     dialog: {
@@ -265,6 +302,10 @@ D.ACHIEVEMENTS = [
   { id: 'dex',      ico: '📖', name: '田野图鉴',   desc: '出售过所有 12 种作物',     check: s => s.shippedCrops >= 12 },
   { id: 'cat',      ico: '🐱', name: '汤圆的朋友', desc: '抚摸小猫汤圆 7 次',        check: s => s.petCount >= 7 },
   { id: 'year2',    ico: '🎊', name: '四季轮转',   desc: '迎来第二年的春天',         check: s => s.year >= 2 },
+  { id: 'animals',  ico: '🐰', name: '自然观察家', desc: '悄悄观察全部 6 种小动物',  check: s => s.observedAnimals >= 6 },
+  { id: 'wish7',    ico: '⛩️', name: '星愿之人',   desc: '在星之祠许愿 7 次',        check: s => s.wishes >= 7 },
+  { id: 'starhill', ico: '🌌', name: '摘星之丘',   desc: '夜晚登上星见坡眺望星空',   check: s => s.visitedStarHill },
+  { id: 'beach3',   ico: '🐚', name: '赶海少女',   desc: '集齐海滩的三种漂流物',     check: s => s.beachSet },
 ];
 
 /* ----------------------------------------------------------
@@ -283,6 +324,13 @@ D.TIPS = [
   '夜里的萤火虫聚集的地方，说不定有好东西。',
   '汤圆喜欢被摸头。谁不喜欢呢？',
   '镰刀可以割掉枯萎的作物和杂草。',
+  '过了南边的木桥就是森林深处，小鹿住在那里。',
+  '森林尽头的星之祠，每天可以许一个愿望。',
+  '海滩上会冲上来樱贝和海玻璃，雪乃喜欢海玻璃。',
+  '栈桥尽头能钓到海里的鱼，夜里有灯笼鱼。',
+  '放轻脚步慢慢靠近小动物，就能把它们记进图鉴。',
+  '星见坡的星尘花，是花梨最想收到的花。',
+  '按 Tab 可以打开小地图。',
 ];
 
 D.LETTER = {

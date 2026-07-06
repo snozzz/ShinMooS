@@ -6,7 +6,7 @@ const AUDIO = (() => {
   let ctx = null, master, musicBus, sfxBus, ambBus, delaySend;
   let unlocked = false;
   let musicOn = true, sfxOn = true;
-  let season = 'spring', hour = 8, weather = 'sunny';
+  let season = 'spring', hour = 8, weather = 'sunny', beach = false;
   let rainNode = null, rainGain = null;
   let schedTimer = null, nextNoteTime = 0, step = 0;
 
@@ -136,6 +136,17 @@ const AUDIO = (() => {
     if (!raining && !night && season !== 'winter' && Math.random() < 0.05) birdChirp(dt + Math.random() * 0.3);
     if (!raining && night && season !== 'winter' && Math.random() < 0.12) cricket(dt + Math.random() * 0.2);
     if (weather === 'storm' && Math.random() < 0.006) thunder(dt + Math.random());
+    if (night && Math.random() < 0.008) owl(dt + Math.random());
+    if (beach && !night && !raining && Math.random() < 0.02) gull(dt + Math.random() * 0.4);
+  }
+  function owl(t) {
+    tone(ambBus, { f: 390, t, dur: 0.28, type: 'sine', vol: 0.10, slide: -60, filter: 900 });
+    tone(ambBus, { f: 340, t: t + 0.42, dur: 0.5, type: 'sine', vol: 0.10, slide: -70, filter: 900 });
+  }
+  function gull(t) {
+    const n = 2 + (Math.random() * 2 | 0);
+    for (let i = 0; i < n; i++)
+      tone(ambBus, { f: 1150 + Math.random() * 250, t: t + i * 0.28, dur: 0.24, type: 'sawtooth', vol: 0.035, slide: -450, filter: 2400, pan: Math.random() * 1.2 - 0.6 });
   }
   function birdChirp(t) {
     const base = 2400 + Math.random() * 1400, n = 2 + (Math.random() * 3 | 0);
@@ -205,6 +216,7 @@ const AUDIO = (() => {
     setSeason(s) { season = s; },
     setHour(h) { hour = h; },
     setWeather(w) { weather = w; if (unlocked) setRain(w === 'rain' || w === 'storm', w === 'storm'); },
+    setBeach(v) { beach = v; },
     setMusicOn(v) { musicOn = v; if (musicBus) musicBus.gain.linearRampToValueAtTime(v ? 0.42 : 0, ctx.currentTime + 0.4); },
     setSfxOn(v) { sfxOn = v; if (sfxBus) sfxBus.gain.value = v ? 0.9 : 0; },
     get musicOn() { return musicOn; },
