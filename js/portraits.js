@@ -12,6 +12,7 @@ const PORTRAITS = (() => {
     karin:  { hair: '#F5A8C8', hairHi: '#FBC9DE', eye: '#E27A9E', dress: '#FDF3F6', accent: '#F09CB8', style: 'twintail', acc: 'flower',  bg: ['#FFEEF5', '#FAD6E4'] },
     yukino: { hair: '#BCD3E8', hairHi: '#DCE9F5', eye: '#4E6FA8', dress: '#3E5C8A', accent: '#FFFFFF', style: 'long',     acc: 'fishclip',bg: ['#EAF3FB', '#CFE2F0'] },
     mahiru: { hair: '#F2CB68', hairHi: '#F8DE96', eye: '#C88A3C', dress: '#C98A5A', accent: '#FBE9A8', style: 'ponytail', acc: 'goggles', bg: ['#FFF4DC', '#F8E2B4'] },
+    lala:   { hair: '#BFE3D0', hairHi: '#DDF2E6', eye: '#C8963C', dress: '#4E7E5A', accent: '#E8D8A8', style: 'long',     acc: 'elf',     bg: ['#E8F5EC', '#C2E0CC'] },
   };
 
   /* ---------------- SVG 立绘生成 ---------------- */
@@ -42,6 +43,12 @@ const PORTRAITS = (() => {
     if (acc === 'fishclip') accSvg = `<path d="M188 106 C198 98 210 98 216 106 C210 114 198 114 188 106 Z" fill="#5E97BC"/><circle cx="212" cy="104" r="2" fill="#fff"/>`;
     if (acc === 'goggles') accSvg = `<path d="M96 96 C120 74 180 74 204 96" stroke="#8A6248" stroke-width="10" fill="none"/><circle cx="118" cy="84" r="14" fill="#C8D8E0" stroke="#8A6248" stroke-width="5"/><circle cx="164" cy="80" r="14" fill="#C8D8E0" stroke="#8A6248" stroke-width="5"/><circle cx="114" cy="80" r="4" fill="#fff" opacity=".8"/>`;
     if (acc === 'ahoge') frontExtra = `<path d="M148 66 C150 46 168 40 176 46 C164 48 158 58 158 68 Z" fill="${hair}"/>`;
+    if (acc === 'elf') accSvg = `
+      <path d="M96 150 C78 142 62 128 56 112 C70 118 88 128 100 138 Z" fill="#F8E4D4" stroke="#E0C4B0" stroke-width="2"/>
+      <path d="M204 150 C222 142 238 128 244 112 C230 118 212 128 200 138 Z" fill="#F8E4D4" stroke="#E0C4B0" stroke-width="2"/>
+      <path d="M64 116 C72 120 82 127 90 133" stroke="#EBCDB8" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M236 116 C228 120 218 127 210 133" stroke="#EBCDB8" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="translate(108,100) rotate(-18)"><ellipse rx="7" ry="14" fill="#8FCBA8"/><path d="M0 -12 L0 12" stroke="#5E9E78" stroke-width="2"/></g>`;
     if (style === 'player') {
       hat = `<ellipse cx="150" cy="86" rx="98" ry="24" fill="#EDD9A0"/><ellipse cx="150" cy="84" rx="98" ry="22" fill="#F2E2B0"/>
         <path d="M96 82 C96 46 122 30 150 30 C178 30 204 46 204 82 C186 90 114 90 96 82 Z" fill="#F2E2B0"/>

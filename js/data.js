@@ -104,8 +104,49 @@ D.ANIMALS = [
 ];
 
 /* ----------------------------------------------------------
+   魔物（星陨遗迹 & 瘴气之夜）
+   drops: [物品id, 最少, 最多, 概率]
+---------------------------------------------------------- */
+D.MONSTERS = {
+  slime:    { name: '史莱姆',       hp: 12, speed: 42, dmg: 5,  drops: [['slimegel', 1, 2, 1], ['magicgem', 1, 1, 0.25]] },
+  bat:      { name: '洞窟蝙蝠',     hp: 8,  speed: 80, dmg: 4,  drops: [['batwing', 1, 1, 0.9], ['magicgem', 1, 1, 0.15]] },
+  imp:      { name: '小恶魔',       hp: 22, speed: 56, dmg: 8,  minFloor: 4, drops: [['imphorn', 1, 1, 0.85], ['magicgem', 1, 2, 0.35]] },
+  bigslime: { name: '古代大史莱姆', hp: 64, speed: 32, dmg: 10, boss: true, drops: [['slimegel', 2, 4, 1], ['magicgem', 2, 3, 1], ['crystal', 1, 1, 0.5]] },
+};
+D.DUNGEON = {
+  name: '星陨遗迹',
+  W: 16, H: 10,
+  monstersOn: f => Math.min(7, 3 + Math.floor(f / 3)),
+  bossEvery: 5,
+};
+D.SWORD_DMG = { tool_sword_wood: 6, tool_sword_iron: 13 };
+D.FIREBOLT = { dmg: 11, cost: 8, speed: 330 };
+
+/* ----------------------------------------------------------
+   世界之书（Lore · 异世界观，逐步解锁）
+---------------------------------------------------------- */
+D.LORE = [
+  { id: 'estella',   title: '艾斯特拉大陆',   hint: '来到星语谷',
+    text: '人们把这片大陆称作「艾斯特拉」——星辰坠落之地。人族的王国、精灵的森都、矮人的山城与龙裔的火峡在漫长的岁月里彼此结盟又彼此提防。而在大陆的最北端，灰烬之环的彼侧，是无人归来的魔王领。' },
+  { id: 'barrier',   title: '星语谷的结界',   hint: '在星之祠许愿',
+    text: '星语谷之所以四季如诗，是因为古老的星之结界仍在呼吸。祠中供奉的并非神明，而是一枚坠星的碎片。每一个真诚的愿望，都是给结界续上的一根丝线——这也是爷爷留在信末没有写完的那句话。' },
+  { id: 'ruins',     title: '星陨遗迹',       hint: '踏入采石场北侧的遗迹之门',
+    text: '采石场深处的石门，通向一段被掩埋的旧文明。矮人的先祖曾在此开凿「星髓」，直到某一天矿道尽头传来低语，他们便封门离去。如今结界松动，门缝里渗出瘴气，也渗出闪着微光的魔晶石。' },
+  { id: 'miasma',    title: '瘴气与魔族',     hint: '经历一次瘴气之夜',
+    text: '魔族并非生来邪恶——古书上说，他们是被瘴气改写的生灵。瘴气自北方漫来，浓重之夜便有魔物越过结界的薄弱处。别怕，它们畏惧星光、铁刃，以及一颗不肯退让的心。' },
+  { id: 'elves',     title: '精灵的流亡',     hint: '和菈菈熟络起来',
+    text: '十二年前，精灵森都「翠冠」一夜易主。旧王庭的忠臣们流散四方，有人隐姓埋名，有人以行商为掩护传递消息。菈菈的货车上除了药水和剑，还藏着写满暗语的叶笺——她在等一个回森都的时机。' },
+  { id: 'races',     title: '诸族的棋局',     hint: '菈菈的信任（好感 2♥）',
+    text: '「魔族入侵是真的，但借魔族之名做买卖的，人、精灵、矮人都有。」菈菈拨弄着灯芯轻声说。王国想借讨伐令收拢兵权，山城想抬高铁价，森都的新贵想让旧党回不了家。棋盘很大，星语谷只是边角——所以它才安全，也才重要。' },
+  { id: 'demonlord', title: '魔王领的传闻',   hint: '抵达遗迹第 10 层',
+    text: '没有人见过如今的魔王。有人说王座早已空了百年，瘴气不过是无主的哀嚎；也有人说，魔王只是把国土向下挖去——挖向所有遗迹的最深处。你在第十层听到的那声极轻的心跳，最好别告诉任何人。' },
+  { id: 'sword',     title: '剑之祝福',       hint: '得到一把像样的剑',
+    text: '在艾斯特拉，剑不只是武器。锻剑师会在剑脊里封入一句祝词，出鞘时低声念它，剑刃会记住主人的心跳。菈菈卖你的那把剑里封着什么？她眨眨眼：「秘密。等你用它护住重要的东西，自然会听见。」' },
+];
+
+/* ----------------------------------------------------------
    物品总表（背包里出现的一切）
-   type: tool/seed/crop/forage/fish/mineral/food/gift/placeable
+   type: tool/seed/crop/forage/fish/mineral/food/gift/placeable/potion
 ---------------------------------------------------------- */
 D.ITEMS = {
   /* 工具 */
@@ -115,6 +156,14 @@ D.ITEMS = {
   tool_pick:    { name: '十字镐', type: 'tool', desc: '敲碎矿石', icon: 'pick' },
   tool_scythe:  { name: '镰刀',   type: 'tool', desc: '割除杂草和枯萎作物', icon: 'scythe' },
   tool_rod:     { name: '鱼竿',   type: 'tool', desc: '面向水面抛竿钓鱼', icon: 'rod' },
+  tool_sword_wood: { name: '木剑', type: 'tool', desc: '冒险的第一步 · 攻击 6', icon: 'sword_wood' },
+  tool_sword_iron: { name: '铁剑', type: 'tool', desc: '锻剑师的祝福 · 攻击 13', icon: 'sword_iron' },
+  /* 魔物素材 & 冒险用品 */
+  slimegel: { name: '史莱姆凝胶', type: 'mineral', sell: 25,  icon: 'slimegel' },
+  batwing:  { name: '蝙蝠之翼',   type: 'mineral', sell: 35,  icon: 'batwing' },
+  imphorn:  { name: '小恶魔之角', type: 'mineral', sell: 80,  icon: 'imphorn' },
+  magicgem: { name: '魔晶石',     type: 'mineral', sell: 90,  icon: 'magicgem' },
+  potion:   { name: '治愈药水',   type: 'potion', price: 150, sell: 75, heal: 30, icon: 'potion', desc: '按 F 饮用，恢复 30 生命' },
   /* 矿物 & 素材 */
   wood:    { name: '木材',     type: 'mineral', sell: 8,   icon: 'wood' },
   stone:   { name: '石头',     type: 'mineral', sell: 5,   icon: 'stone' },
@@ -158,9 +207,48 @@ D.SHOP = [
 ];
 
 /* ----------------------------------------------------------
+   菈菈的行商货单（森林营地）
+---------------------------------------------------------- */
+D.LALA_SHOP = [
+  { id: 'tool_sword_wood', price: 300,  once: true },
+  { id: 'tool_sword_iron', price: 1800, once: true },
+  { id: 'potion' },
+  { special: 'firebolt', name: '星火之书', price: 800, icon: 'spellbook', desc: '学会星火术：按 V 释放魔法飞弹' },
+];
+
+/* ----------------------------------------------------------
    NPC
 ---------------------------------------------------------- */
 D.NPCS = {
+  lala: {
+    name: '菈菈', role: '精灵行商',
+    chibi: { hair: '#BFE3D0', hairStyle: 'long', dress: '#4E7E5A', accent: '#E8D8A8', eye: '#C8963C', elf: true },
+    home: { x: 22, y: 46 },
+    schedule: [
+      { from: 9, to: 20, rect: [19, 45, 6, 2], label: '在森林营地' },
+    ],
+    loved: ['magicgem', 'stardust', 'crystal', 'hairpin'],
+    liked: t => t.type === 'mineral' || !!t.flower,
+    disliked: ['fish_carp', 'fish_crawdad', 'slimegel'],
+    dialog: {
+      daily: [
+        '欢迎光临流浪商队「叶之影」。今天想要剑，还是故事？',
+        '瘴气最近浓了些……夜里出门的话，腰间别忘了带铁器。',
+        '人族的税官、矮人的账本、精灵的誓言——三样都碰过之后，我选择相信货真价实。',
+        '这盏灯芯是森都的萤石，离家越远，它就越亮。奇怪吧？',
+        '星语谷的风里没有刀光的味道。我喜欢在这里歇脚。',
+        '你身上有土地的气息。在艾斯特拉，这比任何徽章都可靠。',
+      ],
+      rain: ['雨天赶路的都是傻瓜和信使。我两样都当过。', '听，雨点落在篷布上——像不像森都的叶琴？'],
+      winter: ['精灵不怕冷，但精灵的货车怕。给它也许个愿吧。', '雪落下来的时候，连瘴气都会安静一会儿。'],
+      heart4: ['告诉你一个进货价的秘密……不，比那更值钱的：北边的商路，最近在查「叶笺」。', '如果有一天我突然收摊离开，别找我。……但我会给你留一把好剑。'],
+      heart8: ['我的名字其实不止「菈菈」两个字。剩下的部分，等回到森都那天，讲给你听。', '你护住了这片谷子。以精灵旧王庭之名——这句谢谢，分量很重哦。'],
+      gift_loved: '……！这个光泽，是星髓级的！你知道它在森都能换一座桥吗？收下了，作为挚友的信物。',
+      gift_liked: '眼光不错嘛。加入我的商队考虑一下？玩笑，半个玩笑。',
+      gift_neutral: '谢谢。旅人不拒绝任何心意。',
+      gift_disliked: '呃……精灵对这个，实在提不起食欲。（她礼貌地收进了货车最底层）',
+    },
+  },
   suzu: {
     name: '小铃', role: '杂货店店主',
     chibi: { hair: '#E8965A', hairStyle: 'bob', dress: '#8FCBB4', accent: '#FFF6E8' },
@@ -302,6 +390,10 @@ D.ACHIEVEMENTS = [
   { id: 'dex',      ico: '📖', name: '田野图鉴',   desc: '出售过所有 12 种作物',     check: s => s.shippedCrops >= 12 },
   { id: 'cat',      ico: '🐱', name: '汤圆的朋友', desc: '抚摸小猫汤圆 7 次',        check: s => s.petCount >= 7 },
   { id: 'year2',    ico: '🎊', name: '四季轮转',   desc: '迎来第二年的春天',         check: s => s.year >= 2 },
+  { id: 'floor5',   ico: '🗡️', name: '遗迹探索者', desc: '抵达星陨遗迹第 5 层',      check: s => s.maxFloor >= 5 },
+  { id: 'floor10',  ico: '🏛️', name: '深渊的回响', desc: '抵达星陨遗迹第 10 层',     check: s => s.maxFloor >= 10 },
+  { id: 'kills30',  ico: '⚔️', name: '讨伐魔物',   desc: '击退 30 只魔物',           check: s => s.kills >= 30 },
+  { id: 'nightgu',  ico: '🌫️', name: '守夜人',     desc: '在瘴气之夜击退 3 只魔物',  check: s => s.nightKills >= 3 },
   { id: 'animals',  ico: '🐰', name: '自然观察家', desc: '悄悄观察全部 6 种小动物',  check: s => s.observedAnimals >= 6 },
   { id: 'wish7',    ico: '⛩️', name: '星愿之人',   desc: '在星之祠许愿 7 次',        check: s => s.wishes >= 7 },
   { id: 'starhill', ico: '🌌', name: '摘星之丘',   desc: '夜晚登上星见坡眺望星空',   check: s => s.visitedStarHill },

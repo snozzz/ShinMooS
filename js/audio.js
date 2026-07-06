@@ -207,6 +207,12 @@ const AUDIO = (() => {
     achieve: () => { [659, 784, 988, 1318, 1568].forEach((f, i) => tone(sfxBus, { f, t: i * 0.11, dur: 0.35, type: 'triangle', vol: 0.28, send: 0.5 })); },
     swing:   () => noise(sfxBus, { dur: 0.12, vol: 0.15, fq: 1200, q: 0.5, slide: -600 }),
     step:    () => noise(sfxBus, { dur: 0.05, vol: 0.05, fq: 500, q: 1 }),
+    hit:     () => { noise(sfxBus, { dur: 0.09, vol: 0.5, fq: 900, q: 1.6, slide: -500 }); tone(sfxBus, { f: 180, dur: 0.1, type: 'square', vol: 0.2, slide: -80, filter: 800 }); },
+    hurt:    () => { tone(sfxBus, { f: 240, dur: 0.16, type: 'sawtooth', vol: 0.22, slide: -90, filter: 1000 }); noise(sfxBus, { dur: 0.12, vol: 0.3, fq: 500, q: 1 }); },
+    mondie:  () => { tone(sfxBus, { f: 420, dur: 0.22, type: 'triangle', vol: 0.3, slide: -260 }); noise(sfxBus, { t: 0.04, dur: 0.2, vol: 0.25, fq: 800, q: 0.8, slide: -400 }); },
+    firebolt:() => { noise(sfxBus, { dur: 0.22, vol: 0.3, fq: 2400, q: 1.2, slide: -1400 }); tone(sfxBus, { f: 880, dur: 0.18, type: 'sawtooth', vol: 0.12, slide: 300, filter: 2400 }); },
+    chest:   () => { [523, 659, 784].forEach((f, i) => tone(sfxBus, { f, t: i * 0.08, dur: 0.22, type: 'triangle', vol: 0.28, send: 0.4 })); },
+    potion:  () => { noise(sfxBus, { dur: 0.1, vol: 0.25, fq: 600, q: 2 }); tone(sfxBus, { f: 420, t: 0.1, dur: 0.12, type: 'sine', vol: 0.2, slide: 160 }); tone(sfxBus, { f: 640, t: 0.24, dur: 0.25, type: 'sine', vol: 0.2, slide: 200, send: 0.4 }); },
   };
 
   return {

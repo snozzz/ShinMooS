@@ -30,6 +30,8 @@ const WORLD = (() => {
     shrine: { tx: 16, ty: 44, w: 3, h: 2 },   // 星之祠
     starStone: { tx: 68, ty: 3 },        // 星见石（观星台）
     mushroomRing: { tx: 34, ty: 46 },    // 蘑菇圈（装饰）
+    dungeonDoor: { tx: 9, ty: 2 },       // 星陨遗迹之门（采石场北崖）
+    camp: { tx: 21, ty: 47, w: 3, h: 2 },     // 菈菈的森林营地（篷车+篝火）
     catHome: { tx: 28, ty: 7 },
   };
 
@@ -110,7 +112,7 @@ const WORLD = (() => {
       [4, 48, 'pine'], [8, 50, 'pine'], [14, 50, 'round'], [20, 39, 'cherry'], [28, 40, 'round'],
       [33, 39, 'pine'], [38, 44, 'round'], [43, 46, 'round'], [50, 39, 'round'], [52, 44, 'pine'],
       [55, 41, 'cherry'], [57, 47, 'round'], [50, 49, 'cherry'], [44, 50, 'pine'], [36, 51, 'round'],
-      [28, 50, 'cherry'], [22, 48, 'round'], [18, 51, 'pine'], [59, 51, 'pine'], [56, 38, 'round'], [30, 44, 'cherry'],
+      [28, 50, 'cherry'], [18, 51, 'pine'], [59, 51, 'pine'], [56, 38, 'round'], [30, 44, 'cherry'],
     ];
     world.trees.length = 0;
     for (const [tx, ty, type] of treeDefs) {
@@ -119,7 +121,7 @@ const WORLD = (() => {
     }
     // ---- 路灯 ----
     world.lamps.length = 0;
-    for (const [tx, ty] of [[42, 16], [50, 16], [42, 20], [50, 20], [38, 13], [48, 13], [28, 16], [31, 20], [58, 10], [63, 15], [25, 40], [21, 46]])
+    for (const [tx, ty] of [[42, 16], [50, 16], [42, 20], [50, 20], [38, 13], [48, 13], [28, 16], [31, 20], [58, 10], [63, 15], [25, 40], [14, 47]])
       if ([K.GRASS, K.PLAZA, K.SAND].includes(tile(tx, ty))) world.lamps.push({ tx, ty });
     // ---- 栅栏（农场南缘）----
     world.fences.length = 0;
@@ -140,6 +142,7 @@ const WORLD = (() => {
     for (const sh of world.smallHouses) if (tx >= sh.tx && tx < sh.tx + 4 && ty >= sh.ty && ty < sh.ty + 3) return true;
     const f = world.fountain; if (tx >= f.tx && tx < f.tx + 2 && ty >= f.ty && ty < f.ty + 2) return true;
     const sr = world.shrine; if (tx >= sr.tx && tx < sr.tx + sr.w && ty >= sr.ty && ty < sr.ty + sr.h) return true;
+    const cp = world.camp; if (tx >= cp.tx && tx < cp.tx + cp.w && ty >= cp.ty && ty < cp.ty + cp.h) return true;
     if (tx === world.starStone.tx && ty === world.starStone.ty) return true;
     if (tx === world.bin.tx && ty === world.bin.ty) return true;
     for (const t of world.trees) if (t.tx === tx && t.ty === ty) return true;

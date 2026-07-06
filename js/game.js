@@ -15,6 +15,10 @@ const GAME = (() => {
     options: { music: true, sfx: true },
     canUp: false, houseUp: false, hasRod: false,
     fishing: null,
+    dungeon: null, fieldMonsters: [], projectiles: [],
+    lore: new Set(), purchased: new Set(), knowsFirebolt: false,
+    invasionTonight: false, invasionSpawned: false, tonightKills: 0,
+    returnPos: null,
   };
 
   /* ================= 初始化 ================= */
@@ -24,6 +28,7 @@ const GAME = (() => {
       x: 24.9 * T, y: 8.4 * T, dir: 0, phase: 0, moving: false,
       name: name || '小星', hair: hairColor,
       energy: 100, maxEnergy: 100, money: 500,
+      hp: 50, maxHp: 50, invulnT: 0,
       inv: new Array(24).fill(null), sel: 0,
       waterLeft: 40, waterCap: 40,
       acting: null, blinkT: 3, blink: false,
@@ -36,10 +41,14 @@ const GAME = (() => {
     G.time = { day: 1, seasonI: 0, year: 1, minutes: 360, abs: 1 };
     G.weather = 'sunny'; G.weatherTomorrow = rollWeather('spring');
     G.plots = {}; G.bin = [];
-    G.stats = { earned: 0, cropsHarvested: 0, fishCaught: 0, rocksBroken: 0, petCount: 0, caughtStar: false, wishes: 0, visitedStarHill: false };
+    G.stats = { earned: 0, cropsHarvested: 0, fishCaught: 0, rocksBroken: 0, petCount: 0, caughtStar: false, wishes: 0, visitedStarHill: false, kills: 0, maxFloor: 0, nightKills: 0 };
     G.ach = new Set(); G.collected = new Set(); G.soldCrops = new Set();
     G.canUp = false; G.houseUp = false; G.hasRod = false; G.fishing = null;
     G.wishedToday = false; G.buffToday = null;
+    G.dungeon = null; G.fieldMonsters = []; G.projectiles = [];
+    G.lore = new Set(); G.purchased = new Set(); G.knowsFirebolt = false;
+    G.invasionTonight = false; G.invasionSpawned = false; G.tonightKills = 0;
+    setTimeout(() => unlockLore('estella'), 4000);
     for (const id of Object.keys(D.NPCS)) G.npcs[id] = mkNpc(id);
     G.cat = { x: (WORLD.catHome.tx + 0.5) * T, y: (WORLD.catHome.ty + 0.8) * T, dir: 0, state: 'sit', phase: 0, waitT: 2, heartT: 0, petToday: false, tx: 0, ty: 0 };
     WORLD.rocks.length = 0; WORLD.weeds.length = 0;
@@ -49,7 +58,17 @@ const GAME = (() => {
   }
   function mkNpc(id) {
     const home = D.NPCS[id].home;
-    return { id, x: (home.x + 0.5) * T, y: (home.y + 0.9) * T, dir: 0, phase: 0, moving: false, target: null, waitT: rnd(1, 3), hearts: 0, talked: false, gifted: false, visible: false, blink: false, blinkT: rnd(2, 5) };
+    return { id, x: (home.x + 0.5) * T, y: (home.y + 0.9) * T, dir: 0, phase: 0, moving: false, target: null, waitT: rnd(1, 3), hearts: 0, talked: false, gifted: false, visible: false, blink: false, blinkT: rnd(2, 5), talkCount: 0 };
+  }
+
+  /* ================= 世界之书 ================= */
+  function unlockLore(id) {
+    if (G.lore.has(id)) return;
+    const entry = D.LORE.find(l => l.id === id);
+    if (!entry) return;
+    G.lore.add(id);
+    UI.toast(`世界之书新增：「${entry.title}」`, '📖', null, 'ach');
+    AUDIO.sfx('ding');
   }
 
   const season = () => D.SEASONS[G.time.seasonI];
@@ -99,6 +118,14 @@ const GAME = (() => {
   function eatSelected() {
     const s = selItem(); if (!s) return;
     const it = D.item(s.id);
+    if (it.type === 'potion') {
+      const p = G.player;
+      if (p.hp >= p.maxHp) { UI.toast('生命值是满的，先留着吧', '🧪'); return; }
+      p.hp = Math.min(p.maxHp, p.hp + it.heal);
+      consumeSel(1); AUDIO.sfx('potion');
+      UI.toast(`饮下${it.name}，生命 +${it.heal}`, '🧪');
+      UI.refreshHUD(); return;
+    }
     if (!it.energy) { UI.toast('这个不能吃呀', '🙅‍♀️'); return; }
     if (G.player.energy >= G.player.maxEnergy) { UI.toast('现在精神满满，不饿～', '✨'); return; }
     G.player.energy = Math.min(G.player.maxEnergy, G.player.energy + it.energy);
@@ -149,6 +176,8 @@ const GAME = (() => {
   }
   function applyTool(a) {
     const { tool, target: tgt } = a;
+    if (tool.startsWith('tool_sword')) { swordApply(tool); return; }
+    if (G.dungeon) { AUDIO.sfx('swing'); UI.toast('遗迹里用不上这个工具', '🏛️'); return; }
     const k = WORLD.tile(tgt.tx, tgt.ty), K = WORLD.K;
     const plot = plotAt(tgt.tx, tgt.ty);
     if (tool === 'tool_hoe') {
@@ -230,6 +259,22 @@ const GAME = (() => {
   function interact() {
     const p = G.player;
     if (p.acting || G.fishing) return;
+    // —— 遗迹内 ——
+    if (G.dungeon) {
+      const dgn = G.dungeon;
+      const tgt = targetTile();
+      const ptx = Math.floor(p.x / T), pty = Math.floor(p.y / T);
+      if (dgn.chest && !dgn.chest.opened && Math.abs(dgn.chest.tx - ptx) <= 1 && Math.abs(dgn.chest.ty - pty) <= 1) { openChest(); return; }
+      if (dgn.ladder && Math.abs(dgn.ladder.tx - ptx) <= 1 && Math.abs(dgn.ladder.ty - pty) <= 1) {
+        UI.confirm(`继续深入第 ${dgn.floor + 1} 层吗？`, '下行 🕳️', () => descend());
+        return;
+      }
+      if (pty <= 2 && tgt.tx >= 6 && tgt.tx <= 9 && tgt.ty <= 1) {
+        UI.confirm('离开遗迹，回到地面吗？<br><span style="font-size:13px;color:var(--ink-soft)">当前层数进度会保留</span>', '离开 🌤', () => exitDungeon(false));
+        return;
+      }
+      return;
+    }
     // 1) NPC
     const npc = nearestNpc(T * 1.5);
     if (npc) { talkTo(npc); return; }
@@ -264,6 +309,16 @@ const GAME = (() => {
     if (tgt.tx >= sr.tx && tgt.tx < sr.tx + sr.w && tgt.ty >= sr.ty && tgt.ty < sr.ty + sr.h) { wishAtShrine(); return; }
     const ss = WORLD.starStone;
     if (Math.abs(tgt.tx - ss.tx) <= 1 && Math.abs(tgt.ty - ss.ty) <= 1) { gazeStars(); return; }
+    // 7.6) 星陨遗迹之门
+    const dd = WORLD.dungeonDoor;
+    if (Math.abs(tgt.tx - dd.tx) <= 1 && Math.abs(tgt.ty - dd.ty) <= 1) { dungeonPrompt(); return; }
+    // 7.7) 菈菈的营地（篷车交易）
+    const cp = WORLD.camp;
+    if (tgt.tx >= cp.tx && tgt.tx < cp.tx + cp.w && tgt.ty >= cp.ty && tgt.ty < cp.ty + cp.h) {
+      if (hourF() >= 9 && hourF() < 20) { AUDIO.sfx('door'); UI.openLalaShop(); }
+      else UI.toast('篷车关着帘子——菈菈休息了（营业 9:00-20:00）', '🏕');
+      return;
+    }
     // 8) 脚下采集物（站在上面）
     const ftx = Math.floor(p.x / T), fty = Math.floor(p.y / T);
     const fI2 = WORLD.forage.findIndex(f => f.tx === ftx && f.ty === fty);
@@ -295,7 +350,12 @@ const GAME = (() => {
     // 面对玩家
     npc.dir = G.player.x < npc.x ? 1 : 2;
     if (!npc.talked) { npc.talked = true; npc.hearts = Math.min(D.HEART_PTS * D.MAX_HEARTS, npc.hearts + D.PTS.talk); }
+    npc.talkCount = (npc.talkCount || 0) + 1;
     const lv = heartsLv(npc);
+    if (npc.id === 'lala') {
+      if (npc.talkCount >= 3) unlockLore('elves');
+      if (lv >= 2) unlockLore('races');
+    }
     let pool = [...def.dialog.daily];
     if ((G.weather === 'rain' || G.weather === 'storm') && def.dialog.rain) pool = pool.concat(def.dialog.rain, def.dialog.rain);
     if (season() === 'winter' && def.dialog.winter) pool = pool.concat(def.dialog.winter, def.dialog.winter);
@@ -339,6 +399,7 @@ const GAME = (() => {
     MAIN.sparkle({ tx: WORLD.shrine.tx, ty: WORLD.shrine.ty + 1 });
     UI.toast('你许下了一个心愿……', '🌠');
     setTimeout(() => UI.toast('风铃轻轻响了一声，似乎被听见了。', '⛩️'), 1200);
+    unlockLore('barrier');
     checkAch();
   }
   const STAR_LINES = [
@@ -421,6 +482,322 @@ const GAME = (() => {
     }
   }
 
+  /* ==========================================================
+     战斗 · 星陨遗迹 · 瘴气之夜
+     ========================================================== */
+  function hasSword() { return G.player.inv.some(s => s && s.id.startsWith('tool_sword')); }
+
+  function hurtPlayer(dmg, sx, sy) {
+    const p = G.player;
+    if (p.invulnT > 0 || p.hp <= 0) return;
+    p.hp -= dmg; p.invulnT = 1.0;
+    const ang = Math.atan2(p.y - sy, p.x - sx);
+    p.x += Math.cos(ang) * 26; p.y += Math.sin(ang) * 26;
+    AUDIO.sfx('hurt'); MAIN.hurt(); MAIN.dmgText(p.x, p.y - 60, dmg, '#F06A6A');
+    UI.refreshHUD();
+    if (p.hp <= 0) die();
+  }
+  function die() {
+    const p = G.player;
+    const loss = Math.min(300, Math.floor(p.money * 0.1));
+    if (G.dungeon) exitDungeon(true);
+    G.fieldMonsters = []; G.projectiles = [];
+    p.x = 24.9 * T; p.y = 7.6 * T; p.dir = 0;
+    p.hp = Math.ceil(p.maxHp * 0.4); p.invulnT = 2.5;
+    if (loss > 0) { p.money -= loss; UI.toast(`遗失了 ${loss} 金币……`, '💸'); }
+    UI.toast('眼前一黑——星之结界把你送回了小屋前。', '🌠');
+    UI.refreshHUD();
+  }
+
+  function mkMonster(type, tx, ty, floor) {
+    const def = D.MONSTERS[type];
+    return {
+      type, x: (tx + 0.5) * T, y: (ty + 0.6) * T,
+      hp: def.hp + Math.floor((floor || 1) * 1.2), maxHp: def.hp + Math.floor((floor || 1) * 1.2),
+      dmg: def.dmg + Math.floor((floor || 1) / 4), speed: def.speed,
+      dir: 0, phase: Math.random() * 6, state: 'wander', vx: 0, vy: 0,
+      waitT: rnd(0.5, 2), moveT: 0, hitT: 0, atkCd: 0, kbx: 0, kby: 0, boss: !!def.boss,
+    };
+  }
+  function killMonster(m, list, i) {
+    const def = D.MONSTERS[m.type];
+    for (const [id, a, b, prob] of def.drops) if (Math.random() < prob) addItem(id, ri(a, b));
+    G.stats.kills++;
+    if (!G.dungeon && G.invasionSpawned) G.tonightKills++;
+    G.collected.add('mon_' + m.type);
+    MAIN.poof(m.x, m.y - 12, m.type === 'imp' ? '#B48AE8' : m.type === 'bat' ? '#8A7A9E' : '#8FD87A');
+    AUDIO.sfx('mondie');
+    list.splice(i, 1);
+    if (G.dungeon && G.dungeon.monsters.length === 0) onFloorCleared();
+    checkAch();
+  }
+  function monsterList() { return G.dungeon ? G.dungeon.monsters : G.fieldMonsters; }
+
+  function updateMonsters(dt) {
+    const p = G.player, list = monsterList();
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      m.phase += dt * 6; m.hitT -= dt; m.atkCd -= dt;
+      if (Math.abs(m.kbx) > 4 || Math.abs(m.kby) > 4) {
+        moveMonster(m, m.kbx * dt, m.kby * dt);
+        m.kbx *= 0.82; m.kby *= 0.82;
+      }
+      const dx = p.x - m.x, dy = (p.y - 14) - m.y, d = Math.hypot(dx, dy);
+      if (d < T * 6.2) {           // 追击
+        const sp = m.speed * (m.type === 'imp' ? (0.75 + 0.5 * Math.abs(Math.sin(m.phase))) : 1);
+        let vx = dx / d, vy = dy / d;
+        if (m.type === 'bat') { const s = Math.sin(m.phase * 2.4) * 0.7; const px2 = -vy, py2 = vx; vx += px2 * s; vy += py2 * s; }
+        moveMonster(m, vx * sp * dt, vy * sp * dt);
+        m.dir = vx < 0 ? 1 : 0;
+      } else {                      // 游荡
+        if (m.waitT > 0) m.waitT -= dt;
+        else if (m.moveT <= 0) {
+          const a = Math.random() * Math.PI * 2;
+          m.vx = Math.cos(a); m.vy = Math.sin(a); m.moveT = rnd(0.5, 1.4);
+          m.dir = m.vx < 0 ? 1 : 0;
+        } else {
+          m.moveT -= dt;
+          moveMonster(m, m.vx * m.speed * 0.5 * dt, m.vy * m.speed * 0.5 * dt);
+          if (m.moveT <= 0) m.waitT = rnd(0.8, 2.4);
+        }
+      }
+      if (d < 27 && m.atkCd <= 0) { hurtPlayer(m.dmg, m.x, m.y); m.atkCd = 1.0; }
+    }
+  }
+  function moveMonster(m, dx, dy) {
+    const fly = m.type === 'bat';
+    const nx = m.x + dx, ny = m.y + dy;
+    if (G.dungeon) {
+      const dgn = G.dungeon;
+      const okX = fly ? nx > T && nx < (dgn.W - 1) * T : !dgnBlockedTile(nx / T | 0, m.y / T | 0);
+      const okY = fly ? ny > T && ny < (dgn.H - 1) * T : !dgnBlockedTile(m.x / T | 0, ny / T | 0);
+      if (okX) m.x = nx; if (okY) m.y = ny;
+    } else {
+      if (fly || !WORLD.isBlocked(nx / T | 0, m.y / T | 0)) m.x = nx;
+      if (fly || !WORLD.isBlocked(m.x / T | 0, ny / T | 0)) m.y = ny;
+      m.x = Math.max(2.2 * T, Math.min((WORLD.W - 2.2) * T, m.x));
+      m.y = Math.max(2.6 * T, Math.min((WORLD.H - 2.2) * T, m.y));
+    }
+  }
+
+  /* —— 剑击（applyTool 调用） —— */
+  function swordApply(tool) {
+    const p = G.player;
+    const base = D.SWORD_DMG[tool] || 5;
+    const fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir];
+    const list = monsterList();
+    let hitAny = false;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      const dx = m.x - p.x, dy = m.y - (p.y - 14), d = Math.hypot(dx, dy);
+      if (d > 78) continue;
+      const dot = (dx * fv[0] + dy * fv[1]) / (d || 1);
+      if (dot < 0.3 && d > 30) continue;
+      const dmg = base + ri(0, 2);
+      m.hp -= dmg; m.hitT = 0.18; hitAny = true;
+      m.kbx = (dx / (d || 1)) * 260; m.kby = (dy / (d || 1)) * 260;
+      MAIN.dmgText(m.x, m.y - 34, dmg, '#FFF3B8');
+      if (m.hp <= 0) killMonster(m, list, i);
+    }
+    AUDIO.sfx(hitAny ? 'hit' : 'swing');
+  }
+
+  /* —— 星火术 —— */
+  function castFirebolt() {
+    const p = G.player;
+    if (!G.knowsFirebolt) { UI.toast('还没有学会魔法……听说菈菈那里有一本书', '📕'); return; }
+    if (p.acting || G.fishing || p.hp <= 0) return;
+    if (!spendEnergy(D.FIREBOLT.cost)) return;
+    let vx, vy;
+    const mw = MAIN.mouseWorld;
+    if (mw) {
+      const dx = mw.x - p.x, dy = mw.y - (p.y - 24), d = Math.hypot(dx, dy) || 1;
+      vx = dx / d; vy = dy / d;
+      p.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
+    } else {
+      const fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir];
+      vx = fv[0]; vy = fv[1];
+    }
+    G.projectiles.push({ x: p.x, y: p.y - 24, vx: vx * D.FIREBOLT.speed, vy: vy * D.FIREBOLT.speed, life: 1.5 });
+    AUDIO.sfx('firebolt');
+  }
+  function updateProjectiles(dt) {
+    const list = monsterList();
+    for (let i = G.projectiles.length - 1; i >= 0; i--) {
+      const b = G.projectiles[i];
+      b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      const tx = b.x / T | 0, ty = b.y / T | 0;
+      const blocked = G.dungeon ? dgnBlockedTile(tx, ty) : WORLD.isBlocked(tx, ty);
+      let dead = b.life <= 0 || blocked;
+      for (let j = list.length - 1; j >= 0 && !dead; j--) {
+        const m = list[j];
+        if (Math.hypot(m.x - b.x, m.y - 14 - b.y) < 27) {
+          const dmg = D.FIREBOLT.dmg + ri(0, 3);
+          m.hp -= dmg; m.hitT = 0.18;
+          m.kbx = b.vx * 0.4; m.kby = b.vy * 0.4;
+          MAIN.dmgText(m.x, m.y - 34, dmg, '#A8E8FF');
+          if (m.hp <= 0) killMonster(m, list, j);
+          dead = true;
+        }
+      }
+      if (dead) { MAIN.poof(b.x, b.y, '#8FD0FF'); G.projectiles.splice(i, 1); }
+    }
+  }
+
+  /* —— 地下城 —— */
+  function dgnBlockedTile(tx, ty) {
+    const dgn = G.dungeon; if (!dgn) return false;
+    if (tx < 0 || ty < 0 || tx >= dgn.W || ty >= dgn.H) return true;
+    return dgn.tiles[ty * dgn.W + tx] !== 0;
+  }
+  function genFloor(floor) {
+    const W = D.DUNGEON.W, H = D.DUNGEON.H;
+    const tiles = new Uint8Array(W * H);
+    for (let x = 0; x < W; x++) { tiles[x] = 1; tiles[(H - 1) * W + x] = 1; }
+    for (let y = 0; y < H; y++) { tiles[y * W] = 1; tiles[y * W + W - 1] = 1; }
+    const free = (tx, ty) => tiles[ty * W + tx] === 0;
+    // 石柱
+    const nP = ri(3, 6);
+    for (let i = 0; i < nP; i++) {
+      const tx = ri(2, W - 3), ty = ri(3, H - 3);
+      if (Math.abs(tx - 8) < 2 && ty < 4) continue;   // 入口留空
+      tiles[ty * W + tx] = 2;
+    }
+    // 魔物
+    const monsters = [];
+    const isBoss = floor % D.DUNGEON.bossEvery === 0;
+    let n = D.DUNGEON.monstersOn(floor);
+    if (isBoss) { monsters.push(mkMonster('bigslime', 8, 6, floor)); n = Math.max(2, n - 2); }
+    const pool = floor >= 4 ? ['slime', 'slime', 'bat', 'imp', 'imp'] : ['slime', 'slime', 'bat'];
+    let guard = 120;
+    while (monsters.length < n + (isBoss ? 1 : 0) && guard-- > 0) {
+      const tx = ri(1, W - 2), ty = ri(1, H - 2);
+      if (!free(tx, ty)) continue;
+      if (Math.hypot(tx - 8, ty - 2) < 3.5) continue;
+      if (monsters.some(m => Math.hypot(m.x / T - tx, m.y / T - ty) < 1.2)) continue;
+      monsters.push(mkMonster(pool[ri(0, pool.length - 1)], tx, ty, floor));
+    }
+    G.dungeon = {
+      floor, W, H, tiles, monsters, ladder: null, chest: null,
+      torches: [[3, 0], [12, 0], [0, 4], [15, 4], [5, 9], [10, 9]],
+    };
+  }
+  function onFloorCleared() {
+    const dgn = G.dungeon;
+    let guard = 80;
+    while (guard-- > 0) {
+      const tx = ri(2, dgn.W - 3), ty = ri(2, dgn.H - 3);
+      if (dgn.tiles[ty * dgn.W + tx] !== 0) continue;
+      if (Math.hypot(G.player.x / T - tx, G.player.y / T - ty) < 1.5) continue;
+      dgn.ladder = { tx, ty };
+      if (dgn.floor % D.DUNGEON.bossEvery === 0) {
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (dgn.tiles[(ty + oy) * dgn.W + tx + ox] === 0) { dgn.chest = { tx: tx + ox, ty: ty + oy, opened: false }; break; }
+        }
+      }
+      break;
+    }
+    AUDIO.sfx('ding');
+    UI.toast('魔物扫清了——下行的阶梯浮现出来。', '🕳️');
+    MAIN.sparkle(dgn.ladder);
+  }
+  function enterDungeon(floor) {
+    const p = G.player;
+    G.returnPos = { x: p.x, y: p.y };
+    genFloor(floor);
+    p.x = 8 * T; p.y = 2.4 * T; p.dir = 0;
+    G.projectiles = [];
+    G.stats.maxFloor = Math.max(G.stats.maxFloor, floor);
+    unlockLore('ruins');
+    if (floor >= 10) unlockLore('demonlord');
+    AUDIO.sfx('door');
+    UI.toast(`${D.DUNGEON.name} · 第 ${floor} 层`, '🏛️');
+    checkAch();
+  }
+  function exitDungeon(dead) {
+    const p = G.player;
+    G.dungeon = null; G.projectiles = [];
+    if (G.returnPos && !dead) { p.x = G.returnPos.x; p.y = G.returnPos.y; }
+    if (!dead) { AUDIO.sfx('door'); UI.toast('回到了地面。阳光真好。', '🌤'); }
+  }
+  function descend() {
+    const f = G.dungeon.floor + 1;
+    genFloor(f);
+    const p = G.player;
+    p.x = 8 * T; p.y = 2.4 * T;
+    G.stats.maxFloor = Math.max(G.stats.maxFloor, f);
+    if (f >= 10) unlockLore('demonlord');
+    AUDIO.sfx('door');
+    UI.toast(`${D.DUNGEON.name} · 第 ${f} 层`, '🏛️');
+    checkAch();
+    save();
+  }
+  function openChest() {
+    const dgn = G.dungeon, c = dgn.chest;
+    c.opened = true;
+    const gold = 40 + dgn.floor * 15 + ri(0, 30);
+    gainMoney(gold, false);
+    addItem('magicgem', ri(1, 2));
+    if (Math.random() < 0.6) addItem('potion', 1);
+    AUDIO.sfx('chest'); MAIN.sparkle(c);
+    UI.toast(`宝箱里有 ${gold} 金币和一些收获！`, '🎁');
+  }
+  /* —— 遗迹入口 —— */
+  function dungeonPrompt() {
+    const go = f => () => enterDungeon(f);
+    const warn = hasSword() ? '' : '<br><span style="font-size:13px;color:#B0645A">⚠ 你还没有武器——菈菈的营地里有卖木剑</span>';
+    if (G.stats.maxFloor > 1) {
+      UI.choice(`石门上的符文微微发亮。<br>要进入${D.DUNGEON.name}吗？${warn}`, [
+        { label: `继续 · 第 ${G.stats.maxFloor} 层`, cb: go(G.stats.maxFloor) },
+        { label: '从第 1 层开始', cb: go(1) },
+      ]);
+    } else {
+      UI.confirm(`石门上的符文微微发亮，门缝里透出凉气。<br>要进入${D.DUNGEON.name}吗？${warn}`, '进入 🏛️', go(1));
+    }
+  }
+  /* —— 菈菈的交易 —— */
+  function lalaBuy(entry) {
+    const price = entry.price !== undefined ? entry.price : D.item(entry.id).price;
+    if (G.player.money < price) { UI.toast('金币不够呢……', '💰'); AUDIO.sfx('error'); return false; }
+    if (entry.special === 'firebolt') {
+      G.knowsFirebolt = true; G.purchased.add('firebolt');
+      UI.toast('学会了星火术！按 V 释放魔法', '✨'); AUDIO.sfx('achieve');
+    } else {
+      if (!addItem(entry.id, 1, true)) return false;
+      if (entry.once) G.purchased.add(entry.id);
+      if (entry.id === 'tool_sword_iron') unlockLore('sword');
+      UI.toast(`购入 ${D.item(entry.id).name}`, '🛍');
+      AUDIO.sfx('buy');
+    }
+    G.player.money -= price;
+    UI.refreshHUD();
+    return true;
+  }
+
+  /* —— 瘴气之夜 —— */
+  function spawnFieldMonsters() {
+    G.invasionSpawned = true;
+    const p = G.player;
+    let placed = 0, guard = 120;
+    const want = [['slime', 3], ['bat', 2]];
+    for (const [type, n] of want) {
+      for (let i = 0; i < n && guard > 0; i++) {
+        while (guard-- > 0) {
+          const a = Math.random() * Math.PI * 2, r = rnd(4, 7) * T;
+          const tx = (p.x + Math.cos(a) * r) / T | 0, ty = (p.y + Math.sin(a) * r) / T | 0;
+          if (WORLD.isBlocked(tx, ty)) continue;
+          G.fieldMonsters.push(mkMonster(type, tx, ty, Math.max(1, G.stats.maxFloor / 2 | 0)));
+          placed++; break;
+        }
+      }
+    }
+    if (placed) {
+      UI.toast('瘴气涌动……魔物越过了结界！', '🌫️');
+      AUDIO.sfx('crack');
+      unlockLore('miasma');
+    }
+  }
+
   function petCat() {
     const c = G.cat;
     AUDIO.sfx('meow'); c.heartT = 1;
@@ -434,6 +811,7 @@ const GAME = (() => {
 
   /* ================= 钓鱼 ================= */
   function tryFish(tgt) {
+    if (G.dungeon) { UI.toast('遗迹深处没有鱼……大概。', '🎣'); return; }
     if (!spendEnergy(0)) return;
     // 找面前的水
     let wt = null;
@@ -617,9 +995,14 @@ const GAME = (() => {
         p.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? 1 : 2) : (my < 0 ? 3 : 0);
       } else p.moving = false;
     } else p.moving = false;
-    // 眨眼
+    // 眨眼 & 无敌帧
     p.blinkT -= dt; if (p.blinkT < 0) p.blinkT = rnd(2.2, 5);
     p.blink = p.blinkT < 0.12;
+    p.invulnT = Math.max(0, p.invulnT - dt);
+    // 战斗
+    updateMonsters(dt);
+    updateProjectiles(dt);
+    if (G.dungeon) { UI.updateClock(); return; }
     // 钓鱼
     updateFishing(dt);
     // NPC & 猫 & 野生动物
@@ -627,9 +1010,12 @@ const GAME = (() => {
     updateCat(dt);
     updateAnimals(dt);
     AUDIO.setBeach(p.x > 60 * T);
+    // 瘴气之夜
+    if (G.invasionTonight && !G.invasionSpawned && hourF() >= 20) spawnFieldMonsters();
     UI.updateClock();
   }
   function blockedAt(px, py) {
+    if (G.dungeon) return dgnBlockedTile(Math.floor(px / T), Math.floor(py / T));
     return WORLD.isBlocked(Math.floor(px / T), Math.floor(py / T));
   }
   function moveWithCollision(p, dx, dy) {
@@ -643,8 +1029,13 @@ const GAME = (() => {
       const edge = dy > 0 ? 0 : -24;
       if (!blockedAt(p.x - rw, ny + edge) && !blockedAt(p.x + rw, ny + edge)) p.y = ny;
     }
-    p.x = Math.max(2.2 * T, Math.min((WORLD.W - 2.2) * T, p.x));
-    p.y = Math.max(2.6 * T, Math.min((WORLD.H - 2.2) * T, p.y));
+    if (G.dungeon) {
+      p.x = Math.max(1.2 * T, Math.min((G.dungeon.W - 1.2) * T, p.x));
+      p.y = Math.max(1.5 * T, Math.min((G.dungeon.H - 1.1) * T, p.y));
+    } else {
+      p.x = Math.max(2.2 * T, Math.min((WORLD.W - 2.2) * T, p.x));
+      p.y = Math.max(2.6 * T, Math.min((WORLD.H - 2.2) * T, p.y));
+    }
   }
 
   /* ================= 昼夜结算 ================= */
@@ -655,6 +1046,7 @@ const GAME = (() => {
   let ending = false;
   function endDay(passedOut) {
     if (ending) return; ending = true;
+    if (G.dungeon) exitDungeon(false);
     G.fishing = null; G.player.acting = null;
     AUDIO.sfx('sleep');
     UI.fadeOut(() => {
@@ -713,6 +1105,17 @@ const GAME = (() => {
       G.buffToday = G.wishedToday ? ['fishing', 'harvest', 'energy'][ri(0, 2)] : null;
       G.wishedToday = false;
       report.blessing = G.buffToday;
+      // 瘴气之夜结算与预报
+      if (G.invasionTonight) {
+        report.invasionResult = G.tonightKills;
+        G.stats.nightKills = Math.max(G.stats.nightKills || 0, G.tonightKills);
+      }
+      G.fieldMonsters = []; G.projectiles = [];
+      G.invasionSpawned = false; G.tonightKills = 0;
+      G.invasionTonight = G.stats.maxFloor >= 1 && Math.random() < 0.18;
+      report.invasionWarn = G.invasionTonight;
+      // 生命恢复
+      G.player.hp = G.player.maxHp;
       // 世界刷新
       WORLD.dailyRegen(t.abs, sea, G.plots);
       WORLD.spawnAnimals(sea, G.weather);
@@ -826,12 +1229,15 @@ const GAME = (() => {
       v: 1, name: G.player.name, hair: G.player.hair,
       time: G.time, weather: G.weather, weatherTomorrow: G.weatherTomorrow,
       money: G.player.money, energy: G.player.energy, maxEnergy: G.player.maxEnergy,
+      hp: G.player.hp, maxHp: G.player.maxHp,
       x: G.player.x, y: G.player.y,
       inv: G.player.inv, sel: G.player.sel,
       waterLeft: G.player.waterLeft, waterCap: G.player.waterCap,
       canUp: G.canUp, houseUp: G.houseUp, hasRod: G.hasRod,
       plots: G.plots, bin: G.bin,
-      npcs: Object.fromEntries(Object.entries(G.npcs).map(([k, n]) => [k, { hearts: n.hearts, talked: n.talked, gifted: n.gifted }])),
+      npcs: Object.fromEntries(Object.entries(G.npcs).map(([k, n]) => [k, { hearts: n.hearts, talked: n.talked, gifted: n.gifted, talkCount: n.talkCount || 0 }])),
+      lore: [...G.lore], purchased: [...G.purchased], knowsFirebolt: G.knowsFirebolt,
+      invasionTonight: G.invasionTonight,
       stats: G.stats, ach: [...G.ach], collected: [...G.collected], soldCrops: [...G.soldCrops],
       trees: WORLD.trees.map(t => ({ tx: t.tx, ty: t.ty, type: t.type, hp: t.hp, stump: t.stump, regrowDay: t.regrowDay })),
       rocks: WORLD.rocks, weeds: WORLD.weeds, forage: WORLD.forage,
@@ -850,6 +1256,7 @@ const GAME = (() => {
     const p = G.player;
     G.time = d.time; G.weather = d.weather; G.weatherTomorrow = d.weatherTomorrow;
     p.money = d.money; p.energy = d.energy; p.maxEnergy = d.maxEnergy;
+    p.maxHp = d.maxHp || 50; p.hp = d.hp !== undefined ? d.hp : p.maxHp;
     p.x = d.x; p.y = d.y; p.inv = d.inv; p.sel = d.sel || 0;
     p.waterLeft = d.waterLeft; p.waterCap = d.waterCap;
     G.canUp = d.canUp; G.houseUp = d.houseUp; G.hasRod = d.hasRod;
@@ -862,8 +1269,17 @@ const GAME = (() => {
     WORLD.forage.length = 0; for (const f of d.forage) WORLD.forage.push(f);
     G.cat.petToday = !!d.petToday;
     G.wishedToday = !!d.wishedToday; G.buffToday = d.buffToday || null;
+    G.lore = new Set(d.lore || []); G.purchased = new Set(d.purchased || []);
+    G.knowsFirebolt = !!d.knowsFirebolt;
+    G.invasionTonight = !!d.invasionTonight;
+    G.dungeon = null; G.fieldMonsters = []; G.projectiles = [];
+    G.invasionSpawned = false; G.tonightKills = 0;
     if (G.stats.wishes === undefined) G.stats.wishes = 0;
     if (G.stats.visitedStarHill === undefined) G.stats.visitedStarHill = false;
+    if (G.stats.kills === undefined) G.stats.kills = 0;
+    if (G.stats.maxFloor === undefined) G.stats.maxFloor = 0;
+    if (G.stats.nightKills === undefined) G.stats.nightKills = 0;
+    if (G.lore.size === 0) G.lore.add('estella');
     G.options = d.options || { music: true, sfx: true };
     WORLD.spawnAnimals(season(), G.weather);
     AUDIO.setSeason(season()); AUDIO.setWeather(G.weather);
@@ -877,6 +1293,7 @@ const GAME = (() => {
     update, useTool, interact, giftToNearby, eatSelected, endDay,
     addItem, buy, sellFromInv, shipFromInv, unship,
     fishInput, heartsLv, achStats,
+    castFirebolt, lalaBuy, unlockLore, hasSword,
     season, hourF, isNight, timeLabel, dateLabel, targetTile, selItem,
   });
 })();

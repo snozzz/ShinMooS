@@ -993,6 +993,16 @@ const ART = (() => {
       ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(6, -24); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(6, -24); ctx.quadraticCurveTo(12, -16, 10, -6); ctx.stroke();
+    } else if (tool === 'tool_sword_wood' || tool === 'tool_sword_iron') {
+      const metal = tool === 'tool_sword_iron';
+      ctx.strokeStyle = '#6B4A34'; ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(0, -2); ctx.stroke();
+      ctx.strokeStyle = '#8A6244'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-5.5, -3); ctx.lineTo(5.5, -3); ctx.stroke();
+      ctx.strokeStyle = metal ? '#C8D4E0' : '#C89A66'; ctx.lineWidth = 4.6;
+      ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, -26); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(-1, -6); ctx.lineTo(-1, -24); ctx.stroke();
     }
   }
 
@@ -1210,6 +1220,221 @@ const ART = (() => {
     ctx.restore();
   }
 
+  /* ==========================================================
+     魔物 & 地下城
+     ========================================================== */
+  function drawMonster(ctx, m, t) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    if (m.dir === 1) ctx.scale(-1, 1);
+    const flash = m.hitT > 0;
+    const bob = Math.abs(Math.sin(m.phase * 1.6));
+    switch (m.type) {
+      case 'slime': case 'bigslime': {
+        const s = m.type === 'bigslime' ? 1.9 : 1;
+        const sq = 1 + bob * 0.14;
+        shadow(ctx, 0, 2, 14 * s, 5 * s, 0.22);
+        const body = flash ? '#EAFBE2' : '#7ACB62';
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.ellipse(0, -9 * s * (2 - sq) - bob * 6 * s, 14 * s * sq, 11 * s * (2 - sq), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.35)';
+        ell(ctx, -5 * s, -14 * s - bob * 6 * s, 4.5 * s, 3 * s, 'rgba(255,255,255,.35)');
+        const ey = -9 * s - bob * 6 * s;
+        ell(ctx, -4 * s, ey, 1.7 * s, 2.2 * s, '#2E4A28');
+        ell(ctx, 4 * s, ey, 1.7 * s, 2.2 * s, '#2E4A28');
+        ctx.strokeStyle = '#2E4A28'; ctx.lineWidth = 1.6 * s; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-2 * s, ey + 5 * s); ctx.quadraticCurveTo(0, ey + 6.5 * s, 2 * s, ey + 5 * s); ctx.stroke();
+        if (m.type === 'bigslime') { // 古代王冠
+          ctx.fillStyle = '#F4C430';
+          ctx.beginPath();
+          ctx.moveTo(-9, -34 - bob * 11); ctx.lineTo(-9, -42 - bob * 11); ctx.lineTo(-4, -36 - bob * 11);
+          ctx.lineTo(0, -44 - bob * 11); ctx.lineTo(4, -36 - bob * 11); ctx.lineTo(9, -42 - bob * 11); ctx.lineTo(9, -34 - bob * 11);
+          ctx.closePath(); ctx.fill();
+        }
+        break;
+      }
+      case 'bat': {
+        const fy = -26 - Math.sin(m.phase * 2) * 5;
+        shadow(ctx, 0, 2, 8, 3, 0.14);
+        const flap = Math.sin(m.phase * 10);
+        ctx.fillStyle = flash ? '#EFE6F8' : '#6E5E88';
+        ctx.beginPath(); ctx.moveTo(-3, fy);
+        ctx.quadraticCurveTo(-16, fy - 6 - flap * 8, -22, fy + 2 - flap * 10);
+        ctx.quadraticCurveTo(-14, fy + 5, -4, fy + 4); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(3, fy);
+        ctx.quadraticCurveTo(16, fy - 6 - flap * 8, 22, fy + 2 - flap * 10);
+        ctx.quadraticCurveTo(14, fy + 5, 4, fy + 4); ctx.closePath(); ctx.fill();
+        ell(ctx, 0, fy, 8, 7, flash ? '#EFE6F8' : '#8A7A9E');
+        ctx.fillStyle = flash ? '#EFE6F8' : '#8A7A9E';
+        ctx.beginPath(); ctx.moveTo(-6, fy - 5); ctx.lineTo(-4, fy - 11); ctx.lineTo(-1, fy - 6); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(6, fy - 5); ctx.lineTo(4, fy - 11); ctx.lineTo(1, fy - 6); ctx.closePath(); ctx.fill();
+        ell(ctx, -3, fy - 1, 1.4, 1.8, '#F8E060'); ell(ctx, 3, fy - 1, 1.4, 1.8, '#F8E060');
+        ell(ctx, -3, fy - 0.6, 0.7, 0.9, '#2A2030'); ell(ctx, 3, fy - 0.6, 0.7, 0.9, '#2A2030');
+        break;
+      }
+      case 'imp': {
+        const fy = -6 - Math.sin(m.phase * 1.8) * 3;
+        shadow(ctx, 0, 2, 10, 3.6, 0.18);
+        ctx.strokeStyle = flash ? '#F2E8FA' : '#9A6EC8'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-8, fy + 2);
+        ctx.quadraticCurveTo(-15, fy + 6, -14, fy - 4); ctx.stroke();
+        ctx.fillStyle = flash ? '#F2E8FA' : '#9A6EC8';
+        ctx.beginPath(); ctx.moveTo(-14, fy - 4); ctx.lineTo(-18, fy - 8); ctx.lineTo(-11, fy - 8); ctx.closePath(); ctx.fill();
+        ell(ctx, 0, fy - 6, 10, 9.5, flash ? '#F2E8FA' : '#A87ED4');
+        ell(ctx, 0, fy - 2.5, 6.5, 4.5, flash ? '#F2E8FA' : '#C8A8E8');
+        // 角
+        ctx.fillStyle = '#F0E8D8';
+        ctx.beginPath(); ctx.moveTo(-7, fy - 13); ctx.lineTo(-10, fy - 20); ctx.lineTo(-4, fy - 15); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(7, fy - 13); ctx.lineTo(10, fy - 20); ctx.lineTo(4, fy - 15); ctx.closePath(); ctx.fill();
+        ell(ctx, -3.6, fy - 8, 1.9, 2.4, '#F8E060'); ell(ctx, 3.6, fy - 8, 1.9, 2.4, '#F8E060');
+        ell(ctx, -3.4, fy - 7.6, 1, 1.2, '#3A2050'); ell(ctx, 3.8, fy - 7.6, 1, 1.2, '#3A2050');
+        ctx.strokeStyle = '#5A3A78'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-2.4, fy - 2.5); ctx.quadraticCurveTo(0, fy - 1, 2.4, fy - 2.5); ctx.stroke();
+        break;
+      }
+    }
+    // 血条（受击后短暂显示）
+    if (m.hp < m.maxHp && m.hp > 0) {
+      const w = m.boss ? 44 : 26, hh = m.boss ? -66 : -34;
+      ctx.fillStyle = 'rgba(40,26,30,.55)'; rr(ctx, -w / 2, hh, w, 4.5, 2.5); ctx.fill();
+      ctx.fillStyle = '#E86A6A'; rr(ctx, -w / 2 + 1, hh + 1, (w - 2) * Math.max(0, m.hp / m.maxHp), 2.5, 1.5); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* 地下城地砖（kind: 0地面 1墙 2石柱） */
+  const DGN_BANDS = [
+    { floor: '#5E5348', floorHi: '#6B5F52', wall: '#3E3630', wallHi: '#5A4F44', glow: '#F0A860' },   // 1-4 褐岩
+    { floor: '#4C5258', floorHi: '#585F66', wall: '#33383E', wallHi: '#4A5158', glow: '#8FD0FF' },   // 5-9 青岩
+    { floor: '#4A4258', floorHi: '#575062', wall: '#322C40', wallHi: '#4A4258', glow: '#C89AF0' },   // 10+ 紫晶
+  ];
+  function dgnBand(floor) { return DGN_BANDS[Math.min(2, Math.floor((floor - 1) / 5))]; }
+  function drawDungeonTile(ctx, tx, ty, kind, floor, t) {
+    const B = dgnBand(floor), x = tx * T, y = ty * T;
+    if (kind === 0) {
+      ctx.fillStyle = (tx + ty) % 2 ? B.floor : B.floorHi;
+      ctx.fillRect(x, y, T, T);
+      ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 1.4;
+      ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+      const v = hash(tx * 7, ty * 13);
+      if (v < 0.12) { // 裂纹
+        ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x + 14, y + 40); ctx.lineTo(x + 30, y + 30); ctx.lineTo(x + 36, y + 16); ctx.stroke();
+      } else if (v > 0.9) { // 星髓碎屑
+        const tw = 0.4 + 0.5 * Math.sin(t * 2.5 + tx * 3 + ty);
+        ctx.globalAlpha = tw; ctx.fillStyle = B.glow;
+        star(ctx, x + 16 + hash(tx, ty) * 32, y + 16 + hash(ty, tx) * 32, 2.6);
+        ctx.globalAlpha = 1;
+      }
+    } else if (kind === 1) {
+      ctx.fillStyle = B.wall; ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = B.wallHi;
+      rr(ctx, x + 3, y + 4, T / 2 - 5, T / 2 - 7, 4); ctx.fill();
+      rr(ctx, x + T / 2 + 2, y + 4, T / 2 - 5, T / 2 - 7, 4); ctx.fill();
+      rr(ctx, x + T / 4, y + T / 2 + 2, T / 2, T / 2 - 7, 4); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x, y + T - 6, T, 6);
+    } else {
+      // 石柱立于地面
+      ctx.fillStyle = (tx + ty) % 2 ? B.floor : B.floorHi;
+      ctx.fillRect(x, y, T, T);
+      shadow(ctx, x + T / 2, y + T - 8, 18, 6, 0.3);
+      ctx.fillStyle = B.wallHi;
+      rr(ctx, x + 14, y + 2, T - 28, T - 12, 6); ctx.fill();
+      ctx.fillStyle = B.wall;
+      rr(ctx, x + 14, y + T / 2, T - 28, T / 2 - 10, 5); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x + 17, y + 5, 5, T - 20);
+    }
+  }
+  function drawTorch(ctx, tx, ty, t) {
+    const x = tx * T + T / 2, y = ty * T + T - 14;
+    ctx.strokeStyle = '#6B4A34'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 18); ctx.stroke();
+    const fl = Math.sin(t * 9 + tx * 3) * 2;
+    ell(ctx, x, y - 24 + fl * 0.4, 6 + fl * 0.5, 9, '#F0A83C');
+    ell(ctx, x, y - 26 + fl * 0.4, 3.4, 5.5, '#FBE3A0');
+  }
+  function drawLadderDown(ctx, l, t) {
+    const x = l.tx * T, y = l.ty * T;
+    ctx.fillStyle = 'rgba(10,8,14,.85)'; rr(ctx, x + 8, y + 10, T - 16, T - 20, 8); ctx.fill();
+    ctx.strokeStyle = '#A87B4F'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x + 18, y + 14); ctx.lineTo(x + 18, y + T - 12); ctx.moveTo(x + T - 18, y + 14); ctx.lineTo(x + T - 18, y + T - 12); ctx.stroke();
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x + 18, y + 20 + i * 11); ctx.lineTo(x + T - 18, y + 20 + i * 11); ctx.stroke(); }
+    const tw = 0.5 + 0.5 * Math.sin(t * 3);
+    ctx.globalAlpha = tw * 0.8; ctx.fillStyle = '#BFE8FF'; star(ctx, x + T / 2, y + 4, 4); ctx.globalAlpha = 1;
+  }
+  function drawChest(ctx, c, t) {
+    const x = c.tx * T + T / 2, y = c.ty * T + T - 14;
+    shadow(ctx, x, y + 4, 16, 5.5, 0.3);
+    ctx.fillStyle = '#96693F'; rr(ctx, x - 16, y - 20, 32, 22, 5); ctx.fill();
+    ctx.fillStyle = c.opened ? '#6B4A34' : '#B4885C';
+    rr(ctx, x - 17, y - (c.opened ? 34 : 27), 34, c.opened ? 12 : 10, 4); ctx.fill();
+    ctx.strokeStyle = '#5A3E28'; ctx.lineWidth = 2;
+    rr(ctx, x - 16, y - 20, 32, 22, 5); ctx.stroke();
+    ctx.fillStyle = '#F4C430'; rr(ctx, x - 3.4, y - 14, 6.8, 9, 2); ctx.fill();
+    if (!c.opened) {
+      const tw = 0.5 + 0.5 * Math.sin(t * 3.2);
+      ctx.globalAlpha = tw; ctx.fillStyle = '#FFE9A8'; star(ctx, x + 14, y - 30, 3.6); ctx.globalAlpha = 1;
+    }
+  }
+  /* 遗迹之门（采石场北崖） */
+  function drawDungeonDoor(ctx, d, t, night) {
+    const x = d.tx * T + T / 2, y = (d.ty + 1) * T;
+    ctx.fillStyle = '#3A3430';
+    ctx.beginPath();
+    ctx.moveTo(x - 26, y); ctx.lineTo(x - 26, y - 34);
+    ctx.quadraticCurveTo(x, y - 58, x + 26, y - 34); ctx.lineTo(x + 26, y); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8E8274'; ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x - 30, y); ctx.lineTo(x - 30, y - 36);
+    ctx.quadraticCurveTo(x, y - 62, x + 30, y - 36); ctx.lineTo(x + 30, y); ctx.stroke();
+    // 符文微光
+    const tw = 0.45 + 0.4 * Math.sin(t * 1.8);
+    ctx.globalAlpha = tw;
+    ctx.fillStyle = '#9AE8E0';
+    star(ctx, x, y - 40, 6);
+    ctx.font = 'bold 9px serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', x, y - 22);
+    ctx.globalAlpha = 1;
+  }
+  /* 菈菈的营地（篷车 + 篝火） */
+  function drawCamp(ctx, cp, t, night) {
+    const x = cp.tx * T, y = cp.ty * T, w = cp.w * T, h = cp.h * T;
+    shadow(ctx, x + w * 0.38, y + h - 8, w * 0.34, 10, 0.2);
+    // 车轮
+    for (const wx of [x + 22, x + w * 0.62]) {
+      ctx.fillStyle = '#6B4A34'; ell(ctx, wx, y + h - 14, 11, 11, '#6B4A34');
+      ell(ctx, wx, y + h - 14, 5.5, 5.5, '#96693F');
+    }
+    // 车身
+    ctx.fillStyle = '#8FCBA8'; rr(ctx, x + 6, y + h - 58, w * 0.72, 40, 8); ctx.fill();
+    ctx.strokeStyle = '#5E9E78'; ctx.lineWidth = 2.5; rr(ctx, x + 6, y + h - 58, w * 0.72, 40, 8); ctx.stroke();
+    // 篷顶
+    ctx.fillStyle = '#F6EBD2';
+    ctx.beginPath();
+    ctx.moveTo(x, y + h - 54);
+    ctx.quadraticCurveTo(x + w * 0.36, y + h - 96, x + w * 0.74, y + h - 54);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#C8A878'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,110,70,.35)'; ctx.lineWidth = 1.8;
+    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x + 4 + i * w * 0.17, y + h - 55); ctx.quadraticCurveTo(x + 4 + i * w * 0.17, y + h - 74, x + w * 0.36, y + h - 92); ctx.stroke(); }
+    // 叶之影徽记
+    ell(ctx, x + w * 0.36, y + h - 40, 8, 10, '#5E9E78');
+    ctx.strokeStyle = '#F6EBD2'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(x + w * 0.36, y + h - 48); ctx.lineTo(x + w * 0.36, y + h - 32); ctx.stroke();
+    // 货箱
+    ctx.fillStyle = '#B4885C'; rr(ctx, x + w * 0.8, y + h - 34, 22, 18, 3); ctx.fill();
+    ctx.strokeStyle = '#8A6244'; ctx.lineWidth = 2; rr(ctx, x + w * 0.8, y + h - 34, 22, 18, 3); ctx.stroke();
+    // 篝火
+    const fx = x + w * 0.86, fy = y + h - 4;
+    ctx.strokeStyle = '#6B4A34'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fx - 9, fy); ctx.lineTo(fx + 9, fy - 4); ctx.moveTo(fx - 9, fy - 4); ctx.lineTo(fx + 9, fy); ctx.stroke();
+    const fl = Math.sin(t * 8) * 2.4;
+    ell(ctx, fx, fy - 12 + fl * 0.4, 7 + fl * 0.6, 11, '#F0A83C');
+    ell(ctx, fx, fy - 14 + fl * 0.4, 3.6, 6, '#FBE3A0');
+  }
+
   /* ---------------- 小猫 汤圆 ---------------- */
   function drawCat(ctx, cat, t) {
     const { x, y } = cat;
@@ -1289,6 +1514,7 @@ const ART = (() => {
   function drawIcon(ctx, id) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const it = D.ITEMS[id];
+    if (id.startsWith('tool_sword')) id = id.replace('tool_', '');
     /* 工具 */
     if (id === 'tool_hoe' || id === 'hoe') { toolIcon(ctx, 'hoe'); return; }
     if (id === 'tool_can' || id === 'can') { toolIcon(ctx, 'can'); return; }
@@ -1431,6 +1657,84 @@ const ART = (() => {
         flowerShape(ctx, 0, -4, 11.5, 6, '#D8E8FF', '#FFE9A8');
         ctx.fillStyle = '#FFF'; star(ctx, 0, -4, 4.6);
         ctx.fillStyle = 'rgba(255,255,255,.9)'; star(ctx, 9, -12, 2.4); break;
+      /* 冒险装备 & 魔物素材 */
+      case 'sword_wood': case 'sword_iron': {
+        const metal = id === 'sword_iron';
+        ctx.save(); ctx.rotate(-0.75);
+        ctx.strokeStyle = metal ? '#C8D4E0' : '#C89A66'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(0, 7); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-1.2, -13); ctx.lineTo(-1.2, 5); ctx.stroke();
+        ctx.strokeStyle = metal ? '#8A6244' : '#8A6244'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-7, 8); ctx.lineTo(7, 8); ctx.stroke();
+        ctx.strokeStyle = '#6B4A34'; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(0, 9); ctx.lineTo(0, 17); ctx.stroke();
+        if (metal) { ctx.fillStyle = '#7AC8E8'; ell(ctx, 0, 8, 2.6, 2.6, '#7AC8E8'); }
+        ctx.restore(); break;
+      }
+      case 'potion':
+        ctx.fillStyle = 'rgba(232,106,138,.92)';
+        ctx.beginPath(); ctx.arc(0, 3, 10, -0.9, Math.PI + 0.9); ctx.closePath(); ctx.fill();
+        ell(ctx, 0, 3, 10, 9.4, 'rgba(232,106,138,.92)');
+        ctx.fillStyle = 'rgba(255,255,255,.4)'; ell(ctx, -3.4, 0, 2.6, 3.6, 'rgba(255,255,255,.4)');
+        ctx.fillStyle = '#C8D4DC'; rr(ctx, -3.4, -13, 6.8, 8, 2); ctx.fill();
+        ctx.fillStyle = '#96693F'; rr(ctx, -4.2, -16, 8.4, 5, 2); ctx.fill(); break;
+      case 'spellbook':
+        ctx.fillStyle = '#5E6FA8'; rr(ctx, -12, -14, 24, 28, 3.4); ctx.fill();
+        ctx.fillStyle = '#4A5788'; rr(ctx, -12, -14, 6, 28, 3.4); ctx.fill();
+        ctx.strokeStyle = '#F4C430'; ctx.lineWidth = 1.8;
+        rr(ctx, -9, -11, 18, 22, 2); ctx.stroke();
+        ctx.fillStyle = '#FFE9A8'; star(ctx, 2, 0, 6.5); break;
+      case 'slimegel':
+        ell(ctx, 0, 2, 11, 9, 'rgba(122,203,98,.9)');
+        ell(ctx, 0, 5, 8, 5, 'rgba(160,225,140,.9)');
+        ell(ctx, -3.4, -2, 3, 2.2, 'rgba(255,255,255,.6)'); break;
+      case 'batwing':
+        ctx.fillStyle = '#6E5E88';
+        ctx.beginPath(); ctx.moveTo(-12, 8);
+        ctx.quadraticCurveTo(-14, -6, -2, -10);
+        ctx.quadraticCurveTo(12, -12, 14, -2);
+        ctx.quadraticCurveTo(6, -2, 4, 4);
+        ctx.quadraticCurveTo(-2, 0, -4, 6);
+        ctx.quadraticCurveTo(-8, 2, -12, 8); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#4E4064'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-2, -10); ctx.lineTo(-4, 6); ctx.moveTo(6, -11); ctx.lineTo(4, 4); ctx.stroke(); break;
+      case 'imphorn':
+        ctx.fillStyle = '#F0E8D8';
+        ctx.beginPath(); ctx.moveTo(-8, 14); ctx.quadraticCurveTo(-12, -4, 2, -14);
+        ctx.quadraticCurveTo(2, -2, 6, 12); ctx.quadraticCurveTo(-2, 16, -8, 14); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(140,110,90,.4)'; ctx.lineWidth = 1.6;
+        for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-8 + i, 8 - i * 6); ctx.quadraticCurveTo(0, 6 - i * 6, 5, 8 - i * 6); ctx.stroke(); } break;
+      case 'magicgem':
+        ctx.fillStyle = '#7A88E8';
+        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(10, -3); ctx.lineTo(6, 12); ctx.lineTo(-6, 12); ctx.lineTo(-10, -3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.45)';
+        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(-10, -3); ctx.lineTo(-2, 12); ctx.lineTo(-6, 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#D8E8FF'; star(ctx, 4, -4, 3.4); break;
+      /* 魔物图鉴 */
+      case 'mon_slime':
+        ell(ctx, 0, 3, 13, 10.5, '#7ACB62');
+        ell(ctx, -4.5, -1, 4, 2.8, 'rgba(255,255,255,.4)');
+        ell(ctx, -4, 3, 1.7, 2.2, '#2E4A28'); ell(ctx, 4, 3, 1.7, 2.2, '#2E4A28'); break;
+      case 'mon_bat':
+        ell(ctx, 0, 0, 7.5, 6.6, '#8A7A9E');
+        ctx.fillStyle = '#6E5E88';
+        ctx.beginPath(); ctx.moveTo(-4, -1); ctx.quadraticCurveTo(-15, -8, -16, 2); ctx.quadraticCurveTo(-10, 4, -4, 3); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(4, -1); ctx.quadraticCurveTo(15, -8, 16, 2); ctx.quadraticCurveTo(10, 4, 4, 3); ctx.closePath(); ctx.fill();
+        ell(ctx, -2.6, -1, 1.4, 1.8, '#F8E060'); ell(ctx, 2.6, -1, 1.4, 1.8, '#F8E060'); break;
+      case 'mon_imp':
+        ell(ctx, 0, 1, 10, 9.5, '#A87ED4');
+        ctx.fillStyle = '#F0E8D8';
+        ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(-10, -14); ctx.lineTo(-3, -8); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(7, -6); ctx.lineTo(10, -14); ctx.lineTo(3, -8); ctx.closePath(); ctx.fill();
+        ell(ctx, -3.4, 0, 1.9, 2.4, '#F8E060'); ell(ctx, 3.4, 0, 1.9, 2.4, '#F8E060'); break;
+      case 'mon_bigslime':
+        ell(ctx, 0, 4, 14, 11, '#7ACB62');
+        ell(ctx, -4, 4, 1.7, 2.2, '#2E4A28'); ell(ctx, 4, 4, 1.7, 2.2, '#2E4A28');
+        ctx.fillStyle = '#F4C430';
+        ctx.beginPath();
+        ctx.moveTo(-7, -8); ctx.lineTo(-7, -14); ctx.lineTo(-3, -9); ctx.lineTo(0, -16); ctx.lineTo(3, -9); ctx.lineTo(7, -14); ctx.lineTo(7, -8);
+        ctx.closePath(); ctx.fill(); break;
       /* 动物图鉴图标 */
       case 'ani_rabbit':
         ell(ctx, 0, 4, 11, 8.5, '#FDFAF4');
@@ -1609,6 +1913,7 @@ const ART = (() => {
     drawTree, drawStump, drawRock, drawWeed, drawForage,
     drawHouse, drawShopB, drawStand, drawSmallHouse, drawBin, drawLamp, drawFountain, drawFence,
     drawShrine, drawStarStone, drawAnimal,
+    drawMonster, drawDungeonTile, drawTorch, drawLadderDown, drawChest, drawDungeonDoor, drawCamp, dgnBand,
     drawChibi, drawCat, heartShape, star, shadow, shade, ell, rr, flowerShape,
     icon, FISH_COL,
   };

@@ -11,7 +11,7 @@ const UI = (() => {
   function init() {
     els = {
       hud: $('#hud'), hotbar: $('#hotbar'), hotbarName: $('#hotbarName'),
-      toasts: $('#toasts'), energyFill: $('#energyFill'),
+      toasts: $('#toasts'), energyFill: $('#energyFill'), hpFill: $('#hpFill'),
       clockDate: $('#clockDate'), clockTime: $('#clockTime'), clockWeather: $('#clockWeather'),
       moneyNum: $('#moneyNum'), dialDisc: $('#dialDisc'),
       dialogue: $('#dialogue'), dlgPortrait: $('#dlgPortrait'), dlgName: $('#dlgName'),
@@ -101,6 +101,9 @@ const UI = (() => {
     const pct = Math.max(0, p.energy / p.maxEnergy * 100);
     els.energyFill.style.height = pct + '%';
     els.energyFill.classList.toggle('low', pct < 25);
+    const hpct = Math.max(0, p.hp / p.maxHp * 100);
+    els.hpFill.style.height = hpct + '%';
+    els.hpFill.classList.toggle('low', hpct < 30);
     els.moneyNum.textContent = Math.floor(p.money).toLocaleString();
   }
   function updateClock() {
@@ -239,6 +242,26 @@ const UI = (() => {
     confirmRoot.querySelector('#cfNo').addEventListener('click', () => { AUDIO.sfx('ui'); closeConfirm(); });
   }
   function closeConfirm() { if (confirmRoot) { confirmRoot.remove(); confirmRoot = null; } }
+  /* 多选项确认框 */
+  function choice(msgHtml, options) {
+    if (confirmRoot) confirmRoot.remove();
+    confirmRoot = document.createElement('div');
+    confirmRoot.id = 'confirmRoot';
+    confirmRoot.style.cssText = 'position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;background:rgba(30,20,14,.45)';
+    confirmRoot.innerHTML = `
+      <div class="modal panel confirm">
+        <div class="modal-head"><div class="modal-title">🌸</div></div>
+        <div class="confirm-msg">${msgHtml}</div>
+        <div class="confirm-btns" style="flex-direction:column;align-items:center;gap:10px">
+          ${options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-i="${i}" style="min-width:220px">${o.label}</button>`).join('')}
+          <button class="btn" id="cfNo" style="min-width:220px">再想想</button>
+        </div>
+      </div>`;
+    document.body.appendChild(confirmRoot);
+    confirmRoot.querySelectorAll('[data-i]').forEach(b =>
+      b.addEventListener('click', () => { const cb = options[+b.dataset.i].cb; closeConfirm(); cb && cb(); }));
+    confirmRoot.querySelector('#cfNo').addEventListener('click', () => { AUDIO.sfx('ui'); closeConfirm(); });
+  }
 
   function isBlocking() {
     return dlg.active || !els.modalRoot.classList.contains('hidden') || !!confirmRoot || !els.title.classList.contains('hidden');
@@ -330,6 +353,47 @@ const UI = (() => {
       : `<div class="shop-tip" style="padding:40px 0">背包里没有可以${mode === 'sell' ? '出售' : '出货'}的东西呢</div>`;
   }
 
+  /* ================= 菈菈的篷车 ================= */
+  function openLalaShop() {
+    const root = modal(`
+      <div class="modal panel" style="width:min(680px,94vw)">
+        <div class="modal-head">
+          <div class="modal-title">🏕 叶之影商队</div>
+          <div class="shop-money"><span class="coin-ico"></span><span id="lalaMoney"></span></div>
+          <button class="modal-x">✕</button>
+        </div>
+        <div class="modal-body" id="lalaBody"></div>
+      </div>`);
+    const body = root.querySelector('#lalaBody');
+    const entries = () => D.LALA_SHOP.filter(e => {
+      if (e.special === 'firebolt') return !GAME.knowsFirebolt;
+      if (e.once && GAME.purchased.has(e.id)) return false;
+      return true;
+    });
+    const render = () => {
+      root.querySelector('#lalaMoney').textContent = Math.floor(GAME.player.money).toLocaleString();
+      const list = entries();
+      body.innerHTML = `<div class="igrid">` + list.map((e, i) => {
+        const it = e.special ? e : D.item(e.id);
+        const price = e.price !== undefined ? e.price : it.price;
+        const dis = GAME.player.money < price;
+        return `<div class="icard${dis ? ' dis' : ''}" data-idx="${i}">
+          <img src="${ART.icon(e.special ? e.icon : e.id)}" draggable="false">
+          <div class="i-name">${it.name}</div>
+          <div class="i-price"><span class="coin-s"></span>${price}</div>
+          <div class="i-desc">${it.desc || ''}</div>
+        </div>`;
+      }).join('') + `</div>
+      <div class="shop-tip">「剑与药水，故事免费。」—— 菈菈 · 营业 9:00 - 20:00</div>`;
+    };
+    body.addEventListener('click', e => {
+      const card = e.target.closest('.icard'); if (!card) return;
+      GAME.lalaBuy(entries()[+card.dataset.idx]);
+      render();
+    });
+    render();
+  }
+
   /* ================= 出货箱 ================= */
   function openBin() {
     AUDIO.sfx('door');
@@ -379,6 +443,7 @@ const UI = (() => {
         <div class="tabs">
           <div class="tab" data-t="bag">背包</div>
           <div class="tab" data-t="dex">图鉴</div>
+          <div class="tab" data-t="lore">世界</div>
           <div class="tab" data-t="ach">成就</div>
           <div class="tab" data-t="set">设置</div>
           <div class="tab" data-t="help">帮助</div>
@@ -391,6 +456,7 @@ const UI = (() => {
       root.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.t === tab));
       if (tab === 'bag') renderBag(body);
       else if (tab === 'dex') renderDex(body);
+      else if (tab === 'lore') renderLore(body);
       else if (tab === 'ach') renderAch(body);
       else if (tab === 'set') renderSet(body);
       else renderHelp(body);
@@ -436,7 +502,13 @@ const UI = (() => {
     const forage = [...Object.values(D.FORAGE).flat(), ...Object.values(D.ZONE_FORAGE).flat()].map(f => f.id);
     const minerals = ['wood', 'stone', 'fiber', 'copper', 'silver', 'gold', 'crystal'];
     const animals = D.ANIMALS.map(a => 'ani_' + a.id);
-    const aniName = id => { const m = D.ANIMALS.find(a => 'ani_' + a.id === id); return m ? m.name : id; };
+    const monsters = Object.keys(D.MONSTERS).map(m => 'mon_' + m);
+    const aniName = id => {
+      const m = D.ANIMALS.find(a => 'ani_' + a.id === id);
+      if (m) return m.name;
+      const mo = D.MONSTERS[id.replace('mon_', '')];
+      return mo ? mo.name : id;
+    };
     const secA = (title, ids) => `<div class="help-sec">${title}</div><div class="dex-grid">` + ids.map(id => {
       const known = GAME.collected.has(id);
       return `<div class="dex-card${known ? '' : ' unknown'}">
@@ -444,11 +516,28 @@ const UI = (() => {
         <div class="d-name">${known ? aniName(id) : '？？？'}</div>
       </div>`;
     }).join('') + `</div>`;
-    const n = [...crops, ...fish, ...forage, ...minerals, ...animals].filter(id => GAME.collected.has(id)).length;
-    const tot = crops.length + fish.length + forage.length + minerals.length + animals.length;
+    const n = [...crops, ...fish, ...forage, ...minerals, ...animals, ...monsters].filter(id => GAME.collected.has(id)).length;
+    const tot = crops.length + fish.length + forage.length + minerals.length + animals.length + monsters.length;
     body.innerHTML = `<div style="text-align:center;font-weight:700;color:var(--ink-soft);padding-top:8px">已收录 ${n} / ${tot}</div>`
       + sec('🌾 作物', crops) + sec('🐟 鱼类', fish) + sec('🍄 采集', forage) + sec('⛏️ 矿石素材', minerals)
-      + secA('🐾 野生动物（悄悄靠近观察）', animals);
+      + secA('🐾 野生动物（悄悄靠近观察）', animals)
+      + secA('👾 魔物（讨伐后记载）', monsters);
+  }
+  function renderLore(body) {
+    const n = GAME.lore.size, tot = D.LORE.length;
+    body.innerHTML = `<div style="text-align:center;font-weight:700;color:var(--ink-soft);padding-top:8px">世界之书 · 已记载 ${n} / ${tot}</div>
+      <div class="ach-list">` + D.LORE.map(l => {
+      const got = GAME.lore.has(l.id);
+      return got
+        ? `<div class="ach-item got" style="align-items:flex-start">
+            <span class="a-ico">📜</span>
+            <div><div class="a-name">${l.title}</div><div class="a-desc" style="line-height:1.8;margin-top:4px">${l.text}</div></div>
+          </div>`
+        : `<div class="ach-item locked">
+            <span class="a-ico">🔒</span>
+            <div><div class="a-name">？？？</div><div class="a-desc">线索：${l.hint}</div></div>
+          </div>`;
+    }).join('') + `</div>`;
   }
   function renderAch(body) {
     const s = GAME.achStats();
@@ -498,6 +587,11 @@ const UI = (() => {
       <div class="help-row"><b>钓鱼</b><span>在商店买鱼竿，面向水面抛竿；浮标下沉的瞬间点击，然后按住/松开左键让浮条追住鱼</span></div>
       <div class="help-row"><b>好感</b><span>每天聊天、送对方喜欢的礼物（按 G）会增加 ♥</span></div>
       <div class="help-row"><b>体力</b><span>干活消耗体力，吃东西或睡觉恢复。凌晨 2 点会累倒哦</span></div>
+      <div class="help-sec">⚔️ 剑与魔法</div>
+      <div class="help-row"><b>战斗</b><span>去菈菈的营地买一把剑，选中后左键/C 挥砍；学会星火术后按 <kbd>V</kbd> 朝鼠标方向施放魔法</span></div>
+      <div class="help-row"><b>星陨遗迹</b><span>采石场北侧的石门。扫清一层的魔物，下行阶梯就会出现；每 5 层有强敌与宝箱，层数进度会保留</span></div>
+      <div class="help-row"><b>生命值</b><span>右下角粉色条。被魔物击中会减少，治愈药水或睡觉恢复；归零会被结界送回小屋并遗失少量金币</span></div>
+      <div class="help-row"><b>瘴气之夜</b><span>踏入过遗迹后，某些夜晚魔物会越过结界游荡到谷里——晨报会预警</span></div>
       <div class="help-sec">🗺 更远的地方</div>
       <div class="help-row"><b>森林深处</b><span>过了河上的木桥就是森林，尽头有一座星之祠，每天可以许一个愿，第二天会收到星星的祝福</span></div>
       <div class="help-row"><b>海滩与大海</b><span>村庄以东是海滩，能捡到贝壳与海玻璃；栈桥尽头可以海钓</span></div>
@@ -518,6 +612,8 @@ const UI = (() => {
           <div class="morning-weather">今日 ${D.WEATHER_ICO[GAME.weather]} ${D.WEATHER_CN[GAME.weather]} ｜ 明日预报 ${D.WEATHER_ICO[GAME.weatherTomorrow]} ${D.WEATHER_CN[GAME.weatherTomorrow]}</div>
           ${rows ? `<div class="ship-list">${rows}</div><div class="ship-total">出货收入 <span class="coin-s" style="width:16px;height:16px"></span>${report.total.toLocaleString()}</div>` : `<div class="morning-tip" style="margin-top:16px">出货箱昨晚是空的～</div>`}
           ${report.blessing ? `<div style="margin-top:10px;font-size:14.5px;font-weight:700;color:var(--lake-deep)">⛩️ 星之祠的祝福 · ${{ fishing: '今日钓鱼手感极佳 🎣', harvest: '今日作物格外饱满 🌾', energy: '今晨浑身是劲 ✨' }[report.blessing]}</div>` : ''}
+          ${report.invasionResult !== undefined ? `<div style="margin-top:8px;font-size:14px;font-weight:700;color:${report.invasionResult > 0 ? 'var(--matcha-deep)' : 'var(--ink-soft)'}">🌫️ 昨夜瘴气之夜 · ${report.invasionResult > 0 ? `你击退了 ${report.invasionResult} 只魔物，守住了山谷` : '魔物在夜里游荡了一阵，天亮后散去了'}</div>` : ''}
+          ${report.invasionWarn ? `<div style="margin-top:8px;font-size:14px;font-weight:700;color:#B0645A">⚠️ 星之祠的风铃在低鸣——今夜瘴气浓重，魔物可能越界，当心夜路</div>` : ''}
           <div class="morning-tip">🌟 ${tip}</div>
           <div style="margin:14px 0 20px"><button class="btn primary" id="morningGo">开始新的一天 ☀️</button></div>
         </div>
@@ -538,8 +634,8 @@ const UI = (() => {
 
   return {
     init, hideTitle, refreshHUD, updateClock, refreshHotbar, selectSlot,
-    toast, say, advanceDialogue, confirm, closeModal, isBlocking, escape,
-    openShop, openBin, openMenu, morning, letter, fadeOut, fadeIn,
+    toast, say, advanceDialogue, confirm, choice, closeModal, isBlocking, escape,
+    openShop, openBin, openMenu, openLalaShop, morning, letter, fadeOut, fadeIn,
     get dialogueActive() { return dlg.active; },
   };
 })();

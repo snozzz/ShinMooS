@@ -14,3 +14,5 @@ GLOBAL STYLE for all images: high-quality anime illustration, soft pastel waterc
 
 After ALL images are saved, verify each file exists and print a final line: DONE followed by the list of files.
 If your image generation tool is unavailable, print exactly NO_IMAGE_TOOL and stop immediately.
+
+6) assets/portraits/lala.png — Bust portrait of a single anime elf girl: wandering elven merchant from a fallen noble house, long silver-mint green hair, elegant pointed elf ears, calm amber eyes with a knowing look, deep forest-green traveler's cloak with golden trim over a cream blouse, holding a small glowing crystal lantern, faint mysterious smile, pastel deep-forest background with soft emerald bokeh and tiny fireflies. Square 1024x1024.

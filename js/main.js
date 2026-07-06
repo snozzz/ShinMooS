@@ -91,6 +91,7 @@ const MAIN = (() => {
           if (GAME.fishing) GAME.fishInput(true); else GAME.interact(); e.preventDefault(); break;
         case 'KeyG': GAME.giftToNearby(); break;
         case 'KeyF': GAME.eatSelected(); break;
+        case 'KeyV': GAME.castFirebolt(); break;
         case 'KeyE': UI.openMenu(); break;
         case 'KeyM': GAME.options.music = !GAME.options.music; AUDIO.setMusicOn(GAME.options.music); UI.toast(GAME.options.music ? '音乐开启' : '音乐关闭', '🎵'); break;
       }
@@ -119,12 +120,17 @@ const MAIN = (() => {
       UI.selectSlot(((GAME.player.sel + d) % 12 + 12) % 12);
     }, { passive: true });
   }
-  /* 鼠标所指的世界 tile */
+  /* 鼠标所指的世界 tile / 世界坐标 */
   function mouseTile() {
     if (!inPlay || !GAME.player) return null;
     const wx = mouse.x / scale + cam.x, wy = mouse.y / scale + cam.y;
     return { tx: Math.floor(wx / T), ty: Math.floor(wy / T) };
   }
+  function mouseWorld() {
+    if (!inPlay || !GAME.player) return null;
+    return { x: mouse.x / scale + cam.x, y: mouse.y / scale + cam.y };
+  }
+  let hurtT = 0;
 
   /* ================= 主循环（rAF + 定时器兜底：窗口被遮挡时继续运行） ================= */
   let lastStep = 0;
@@ -167,6 +173,7 @@ const MAIN = (() => {
 
   /* ================= 游戏渲染 ================= */
   function render(ts, dt) {
+    if (GAME.dungeon) { renderDungeon(ts, dt); return; }
     const p = GAME.player;
     // 摄像机
     const vw = cw / scale, vh = chh / scale;
@@ -215,6 +222,9 @@ const MAIN = (() => {
     for (const l of WORLD.lamps) sprites.push({ y: (l.ty + 1) * T - 6, d: () => ART.drawLamp(ctx, l.tx, l.ty, night, ts) });
     sprites.push({ y: (WORLD.shrine.ty + WORLD.shrine.h) * T - 4, d: () => ART.drawShrine(ctx, WORLD.shrine, ts, night) });
     sprites.push({ y: (WORLD.starStone.ty + 1) * T - 4, d: () => ART.drawStarStone(ctx, WORLD.starStone, ts, night) });
+    sprites.push({ y: (WORLD.dungeonDoor.ty + 1) * T - 2, d: () => ART.drawDungeonDoor(ctx, WORLD.dungeonDoor, ts, night) });
+    sprites.push({ y: (WORLD.camp.ty + WORLD.camp.h) * T - 6, d: () => ART.drawCamp(ctx, WORLD.camp, ts, night) });
+    for (const m of GAME.fieldMonsters) sprites.push({ y: m.y, d: () => ART.drawMonster(ctx, m, ts) });
     for (const a of WORLD.animals) {
       if (a.x < (x0 - 1) * T || a.x > (x1 + 1) * T || a.y < (y0 - 1) * T || a.y > (y1 + 1) * T) continue;
       sprites.push({ y: a.y, d: () => ART.drawAnimal(ctx, a, ts) });
@@ -236,16 +246,20 @@ const MAIN = (() => {
     // 玩家
     const act = p.acting;
     sprites.push({
-      y: p.y, d: () => ART.drawChibi(ctx, {
-        x: p.x, y: p.y, dir: p.dir, phase: p.phase, moving: p.moving,
-        skin: { hair: p.hair, hairStyle: 'player', dress: '#E8899E', accent: '#FDF3E6', hat: true, eye: '#5A7C9E' },
-        blink: p.blink, t: ts,
-        tool: act ? act.tool : (GAME.fishing ? 'tool_rod' : null),
-        toolT: act ? act.t / act.dur : (GAME.fishing ? 0.8 : undefined),
-      })
+      y: p.y, d: () => {
+        if (p.invulnT > 0 && Math.floor(ts * 12) % 2 === 0) return;   // 受击闪烁
+        ART.drawChibi(ctx, {
+          x: p.x, y: p.y, dir: p.dir, phase: p.phase, moving: p.moving,
+          skin: { hair: p.hair, hairStyle: 'player', dress: '#E8899E', accent: '#FDF3E6', hat: true, eye: '#5A7C9E' },
+          blink: p.blink, t: ts,
+          tool: act ? act.tool : (GAME.fishing ? 'tool_rod' : null),
+          toolT: act ? act.t / act.dur : (GAME.fishing ? 0.8 : undefined),
+        });
+      }
     });
     sprites.sort((a, b) => a.y - b.y);
     for (const s of sprites) s.d();
+    drawProjectiles(ts);
     // 钓鱼浮标
     drawBobber(ts);
     // 世界粒子
@@ -257,6 +271,99 @@ const MAIN = (() => {
     ctx.drawImage(vignette, 0, 0, cw, chh);
     drawMinimap();
     drawFishingUI(ts);
+    drawHurtFlash(dt);
+  }
+
+  /* ================= 星陨遗迹渲染 ================= */
+  function renderDungeon(ts, dt) {
+    const p = GAME.player, dgn = GAME.dungeon;
+    const roomW = dgn.W * T, roomH = dgn.H * T;
+    cam.x = (roomW - cw / scale) / 2;
+    cam.y = (roomH - chh / scale) / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#17131E'; ctx.fillRect(0, 0, cw, chh);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, -cam.x * dpr * scale, -cam.y * dpr * scale);
+    // 地砖与墙
+    for (let ty = 0; ty < dgn.H; ty++) for (let tx = 0; tx < dgn.W; tx++)
+      ART.drawDungeonTile(ctx, tx, ty, dgn.tiles[ty * dgn.W + tx], dgn.floor, ts);
+    // 入口拱门（顶部）
+    const B = ART.dgnBand(dgn.floor);
+    ctx.fillStyle = 'rgba(8,6,12,.9)';
+    ART.rr(ctx, 7 * T + 6, 8, 2 * T - 12, T - 10, 10); ctx.fill();
+    ctx.strokeStyle = B.wallHi; ctx.lineWidth = 4;
+    ART.rr(ctx, 7 * T + 6, 8, 2 * T - 12, T - 10, 10); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,246,225,.55)';
+    ctx.font = 'bold 13px "PingFang SC",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('⬆ 出口', 8 * T, T - 22);
+    // 火把 & 阶梯 & 宝箱
+    for (const [tx, ty] of dgn.torches) ART.drawTorch(ctx, tx, ty, ts);
+    if (dgn.ladder) ART.drawLadderDown(ctx, dgn.ladder, ts);
+    if (dgn.chest) ART.drawChest(ctx, dgn.chest, ts);
+    // 魔物 + 玩家（Y 排序）
+    const sprites = [];
+    for (const m of dgn.monsters) sprites.push({ y: m.y, d: () => ART.drawMonster(ctx, m, ts) });
+    const act = p.acting;
+    sprites.push({
+      y: p.y, d: () => {
+        if (p.invulnT > 0 && Math.floor(ts * 12) % 2 === 0) return;
+        ART.drawChibi(ctx, {
+          x: p.x, y: p.y, dir: p.dir, phase: p.phase, moving: p.moving,
+          skin: { hair: p.hair, hairStyle: 'player', dress: '#E8899E', accent: '#FDF3E6', hat: true, eye: '#5A7C9E' },
+          blink: p.blink, t: ts,
+          tool: act ? act.tool : null,
+          toolT: act ? act.t / act.dur : undefined,
+        });
+      }
+    });
+    sprites.sort((a, b) => a.y - b.y);
+    for (const s of sprites) s.d();
+    drawProjectiles(ts);
+    updateParticles(dt, ts, 0, 0, dgn.W, dgn.H);
+    // —— 幽暗光照 ——
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lightCtx.clearRect(0, 0, cw, chh);
+    lightCtx.fillStyle = 'rgba(10,8,20,.62)';
+    lightCtx.fillRect(0, 0, cw, chh);
+    lightCtx.globalCompositeOperation = 'destination-out';
+    const toScreen = (wx, wy) => ({ x: (wx - cam.x) * scale, y: (wy - cam.y) * scale });
+    const spots = [{ ...toScreen(p.x, p.y - 24), r: 150 * scale, k: 0.85 }];
+    for (const [tx2, ty2] of dgn.torches) spots.push({ ...toScreen((tx2 + 0.5) * T, (ty2 + 0.6) * T), r: 110 * scale, k: 0.8 });
+    if (dgn.ladder) spots.push({ ...toScreen((dgn.ladder.tx + 0.5) * T, (dgn.ladder.ty + 0.5) * T), r: 70 * scale, k: 0.6 });
+    for (const b of GAME.projectiles) spots.push({ ...toScreen(b.x, b.y), r: 60 * scale, k: 0.8 });
+    for (const s of spots) {
+      const g = lightCtx.createRadialGradient(s.x, s.y, s.r * 0.15, s.x, s.y, s.r);
+      g.addColorStop(0, `rgba(255,255,255,${s.k})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      lightCtx.fillStyle = g;
+      lightCtx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+    }
+    lightCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(lightCv, 0, 0, cw, chh);
+    ctx.drawImage(vignette, 0, 0, cw, chh);
+    // 层数标牌
+    ctx.fillStyle = 'rgba(251,243,230,.92)';
+    ART.rr(ctx, cw / 2 - 110, 12, 220, 34, 12); ctx.fill();
+    ctx.strokeStyle = '#8A6248'; ctx.lineWidth = 2.5;
+    ART.rr(ctx, cw / 2 - 110, 12, 220, 34, 12); ctx.stroke();
+    ctx.fillStyle = '#4A3323'; ctx.font = 'bold 16px "Kaiti SC","PingFang SC",serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${D.DUNGEON.name} · 第 ${dgn.floor} 层`, cw / 2, 30);
+    ctx.textBaseline = 'alphabetic';
+    drawHurtFlash(dt);
+  }
+
+  function drawProjectiles(ts) {
+    for (const b of GAME.projectiles) {
+      const g = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 16);
+      g.addColorStop(0, 'rgba(200,240,255,.95)'); g.addColorStop(0.4, 'rgba(120,190,255,.6)'); g.addColorStop(1, 'rgba(120,190,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(b.x - 16, b.y - 16, 32, 32);
+      ART.ell(ctx, b.x, b.y, 5, 5, '#EAF6FF');
+      P.push({ type: 'puff', x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, vx: -b.vx * 0.06, vy: -b.vy * 0.06, size: 2.4, life: 0.25, col: 'rgba(150,210,255,.7)' });
+    }
+  }
+  function drawHurtFlash(dt) {
+    if (hurtT <= 0) return;
+    hurtT -= dt;
+    ctx.fillStyle = `rgba(220,60,70,${Math.min(0.32, hurtT * 0.8)})`;
+    ctx.fillRect(0, 0, cw, chh);
   }
 
   /* ================= 小地图（Tab） ================= */
@@ -524,6 +631,22 @@ const MAIN = (() => {
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 6 + k * 22 * p.size, (6 + k * 22 * p.size) * 0.5, 0, 0, 6.28); ctx.stroke();
           ctx.globalAlpha = 1; break;
         }
+        case 'dmg': {
+          p.y -= 34 * dt;
+          ctx.font = `bold ${p.big ? 19 : 15}px "Trebuchet MS","PingFang SC",sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.globalAlpha = Math.min(1, p.life * 2.5);
+          ctx.strokeStyle = 'rgba(40,20,26,.8)'; ctx.lineWidth = 3;
+          ctx.strokeText(p.txt, p.x, p.y);
+          ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y);
+          ctx.globalAlpha = 1; break;
+        }
+        case 'poof': {
+          const k = 1 - p.life / p.max;
+          ctx.globalAlpha = (1 - k) * 0.8;
+          ART.ell(ctx, p.x + p.vx * k * 20, p.y + p.vy * k * 20 - k * 10, 4 + k * 7, 4 + k * 7, p.col);
+          ctx.globalAlpha = 1; break;
+        }
         case 'leafbit':
           p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; p.a += p.va * dt;
           ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
@@ -558,6 +681,16 @@ const MAIN = (() => {
     hearts(npc) {
       for (let i = 0; i < 5; i++) P.push({ type: 'heart', x: npc.x + (Math.random() - 0.5) * 30, y: npc.y - 50 - Math.random() * 16, ph: Math.random() * 6.28, life: 1.2 + Math.random() * 0.5 });
     },
+    dmgText(x, y, n, col) {
+      P.push({ type: 'dmg', x: x + (Math.random() - 0.5) * 14, y, txt: String(Math.round(n)), col: col || '#FFF3B8', life: 0.8, big: n >= 12 });
+    },
+    poof(x, y, col) {
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2;
+        P.push({ type: 'poof', x, y, vx: Math.cos(a), vy: Math.sin(a), life: 0.45, max: 0.45, col: col || '#C8C8C8' });
+      }
+    },
+    hurt() { hurtT = 0.42; },
   };
 
   /* 确定性推进（供自动化测试/调试） */
@@ -568,5 +701,5 @@ const MAIN = (() => {
   }
 
   window.addEventListener('DOMContentLoaded', boot);
-  return Object.assign({ begin, rebake, debugStep, get mouseTile() { return mouseTile(); } }, fx);
+  return Object.assign({ begin, rebake, debugStep, get mouseTile() { return mouseTile(); }, get mouseWorld() { return mouseWorld(); } }, fx);
 })();
