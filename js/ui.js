@@ -588,7 +588,10 @@ const UI = (() => {
       <div class="help-row"><b>好感</b><span>每天聊天、送对方喜欢的礼物（按 G）会增加 ♥</span></div>
       <div class="help-row"><b>体力</b><span>干活消耗体力，吃东西或睡觉恢复。凌晨 2 点会累倒哦</span></div>
       <div class="help-sec">⚔️ 剑与魔法</div>
-      <div class="help-row"><b>战斗</b><span>去菈菈的营地买一把剑，选中后左键/C 挥砍；学会星火术后按 <kbd>V</kbd> 朝鼠标方向施放魔法</span></div>
+      <div class="help-row"><b>连击 / 横扫</b><span>选中剑后左键/C 连续挥砍，连打不断会累计连击数；每第 3 击是范围横扫，还有几率触发暴击</span></div>
+      <div class="help-row"><b><kbd>Shift</kbd> 冲刺</b><span>朝移动方向瞬步，有短暂无敌帧——用来闪避魔物攻击</span></div>
+      <div class="help-row"><b><kbd>V</kbd> 星火术</b><span>点按速射；<b>按住蓄力</b>后松开放出可穿透的强化魔弹（学会魔法后可用，朝鼠标方向）</span></div>
+      <div class="help-row"><b>BOSS</b><span>大史莱姆会腾空跳劈——看到地面红圈就用 Shift 冲出范围；击破后会分裂成两只小史莱姆</span></div>
       <div class="help-row"><b>星陨遗迹</b><span>采石场北侧的石门。扫清一层的魔物，下行阶梯就会出现；每 5 层有强敌与宝箱，层数进度会保留</span></div>
       <div class="help-row"><b>生命值</b><span>右下角粉色条。被魔物击中会减少，治愈药水或睡觉恢复；归零会被结界送回小屋并遗失少量金币</span></div>
       <div class="help-row"><b>瘴气之夜</b><span>踏入过遗迹后，某些夜晚魔物会越过结界游荡到谷里——晨报会预警</span></div>

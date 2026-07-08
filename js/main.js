@@ -91,7 +91,10 @@ const MAIN = (() => {
           if (GAME.fishing) GAME.fishInput(true); else GAME.interact(); e.preventDefault(); break;
         case 'KeyG': GAME.giftToNearby(); break;
         case 'KeyF': GAME.eatSelected(); break;
-        case 'KeyV': GAME.castFirebolt(); break;
+        case 'KeyV':
+          if (GAME.knowsFirebolt && !charging) { charging = true; chargeLevel = 0; }
+          break;
+        case 'ShiftLeft': case 'ShiftRight': GAME.dash(); break;
         case 'KeyE': UI.openMenu(); break;
         case 'KeyM': GAME.options.music = !GAME.options.music; AUDIO.setMusicOn(GAME.options.music); UI.toast(GAME.options.music ? '音乐开启' : '音乐关闭', '🎵'); break;
       }
@@ -99,6 +102,7 @@ const MAIN = (() => {
     window.addEventListener('keyup', e => {
       const mv = KEYMAP[e.code]; if (mv) keys[mv] = false;
       if (['KeyC', 'KeyX', 'Space', 'Enter'].includes(e.code) && GAME.fishing) GAME.fishInput(false);
+      if (e.code === 'KeyV' && charging) { charging = false; GAME.fireboltRelease(); }
     });
     canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
     canvas.addEventListener('mousedown', e => {
@@ -131,6 +135,11 @@ const MAIN = (() => {
     return { x: mouse.x / scale + cam.x, y: mouse.y / scale + cam.y };
   }
   let hurtT = 0;
+  let shakeAmp = 0, shakeT = 0, flashT = 0, flashMax = 1;
+  const slashes = [];        // 斩击弧
+  const afterimages = [];    // 冲刺残影
+  const shockwaves = [];     // 冲击波
+  let charging = false, chargeLevel = 0;
 
   /* ================= 主循环（rAF + 定时器兜底：窗口被遮挡时继续运行） ================= */
   let lastStep = 0;
@@ -148,8 +157,18 @@ const MAIN = (() => {
     lastT = t;
     const ts = t / 1000;
     if (!inPlay) { renderTitle(ts, dt); return; }
+    // 蓄力（不受 isBlocking 影响，但对话/菜单时停）
+    if (charging && !UI.isBlocking()) chargeLevel = GAME.fireboltCharge(dt);
     if (!UI.isBlocking()) GAME.update(dt, keys);
+    // 视觉计时器衰减（独立于 hitstop）
+    if (shakeT > 0) { shakeT -= dt; if (shakeT <= 0) shakeAmp = 0; }
+    if (flashT > 0) flashT -= dt;
     render(ts, dt);
+  }
+  function applyShake() {
+    if (shakeAmp <= 0.1 || shakeT <= 0) return { x: 0, y: 0 };
+    const k = shakeT > 0 ? shakeAmp * (shakeT / 0.32) : 0;
+    return { x: (Math.random() - 0.5) * k * 2, y: (Math.random() - 0.5) * k * 2 };
   }
 
   /* ================= 标题动画 ================= */
@@ -181,9 +200,10 @@ const MAIN = (() => {
     const tyy = Math.max(0, Math.min(WORLD.H * T - vh, p.y - vh / 2 - 20));
     cam.x += (txx - cam.x) * Math.min(1, dt * 7);
     cam.y += (tyy - cam.y) * Math.min(1, dt * 7);
+    const sh = applyShake();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#2b2436'; ctx.fillRect(0, 0, cw, chh);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, -cam.x * dpr * scale, -cam.y * dpr * scale);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, (-cam.x + sh.x) * dpr * scale, (-cam.y + sh.y) * dpr * scale);
     ctx.imageSmoothingEnabled = true;
     // 地面
     if (ground) ctx.drawImage(ground, 0, 0);
@@ -259,6 +279,7 @@ const MAIN = (() => {
     });
     sprites.sort((a, b) => a.y - b.y);
     for (const s of sprites) s.d();
+    drawCombatFX(dt);
     drawProjectiles(ts);
     // 钓鱼浮标
     drawBobber(ts);
@@ -280,9 +301,10 @@ const MAIN = (() => {
     const roomW = dgn.W * T, roomH = dgn.H * T;
     cam.x = (roomW - cw / scale) / 2;
     cam.y = (roomH - chh / scale) / 2;
+    const sh = applyShake();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#17131E'; ctx.fillRect(0, 0, cw, chh);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, -cam.x * dpr * scale, -cam.y * dpr * scale);
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, (-cam.x + sh.x) * dpr * scale, (-cam.y + sh.y) * dpr * scale);
     // 地砖与墙
     for (let ty = 0; ty < dgn.H; ty++) for (let tx = 0; tx < dgn.W; tx++)
       ART.drawDungeonTile(ctx, tx, ty, dgn.tiles[ty * dgn.W + tx], dgn.floor, ts);
@@ -317,6 +339,7 @@ const MAIN = (() => {
     });
     sprites.sort((a, b) => a.y - b.y);
     for (const s of sprites) s.d();
+    drawCombatFX(dt);
     drawProjectiles(ts);
     updateParticles(dt, ts, 0, 0, dgn.W, dgn.H);
     // —— 幽暗光照 ——
@@ -352,19 +375,88 @@ const MAIN = (() => {
 
   function drawProjectiles(ts) {
     for (const b of GAME.projectiles) {
-      const g = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, 16);
-      g.addColorStop(0, 'rgba(200,240,255,.95)'); g.addColorStop(0.4, 'rgba(120,190,255,.6)'); g.addColorStop(1, 'rgba(120,190,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(b.x - 16, b.y - 16, 32, 32);
-      ART.ell(ctx, b.x, b.y, 5, 5, '#EAF6FF');
-      P.push({ type: 'puff', x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, vx: -b.vx * 0.06, vy: -b.vy * 0.06, size: 2.4, life: 0.25, col: 'rgba(150,210,255,.7)' });
+      const rad = b.charged ? 30 : 16;
+      const g = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, rad);
+      if (b.charged) { g.addColorStop(0, 'rgba(230,250,255,.98)'); g.addColorStop(0.35, 'rgba(150,200,255,.8)'); g.addColorStop(1, 'rgba(120,160,255,0)'); }
+      else { g.addColorStop(0, 'rgba(200,240,255,.95)'); g.addColorStop(0.4, 'rgba(120,190,255,.6)'); g.addColorStop(1, 'rgba(120,190,255,0)'); }
+      ctx.fillStyle = g; ctx.fillRect(b.x - rad, b.y - rad, rad * 2, rad * 2);
+      ART.ell(ctx, b.x, b.y, b.charged ? 9 : 5, b.charged ? 9 : 5, '#EAF6FF');
+      if (b.charged) { ctx.fillStyle = 'rgba(255,255,255,.9)'; ART.star(ctx, b.x, b.y, 6); }
+    }
+  }
+
+  /* 斩击弧 / 残影 / 冲击波，统一在这里更新+绘制 */
+  function drawCombatFX(dt) {
+    for (let i = afterimages.length - 1; i >= 0; i--) {
+      const a = afterimages[i]; a.life -= dt;
+      if (a.life <= 0) { afterimages.splice(i, 1); continue; }
+      ART.drawAfterimage(ctx, a);
+    }
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const s = slashes[i]; s.age += dt;
+      if (s.age >= s.dur) { slashes.splice(i, 1); continue; }
+      ART.drawSlash(ctx, s);
+    }
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const s = shockwaves[i]; s.life -= dt;
+      if (s.life <= 0) { shockwaves.splice(i, 1); continue; }
+      ART.drawShockwave(ctx, s);
+    }
+    // 蓄力光环（玩家脚下）
+    if (charging && chargeLevel > 0.02) {
+      const p = GAME.player;
+      const full = chargeLevel >= 1;
+      const r = 16 + chargeLevel * 20;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(p.x, p.y - 22, 2, p.x, p.y - 22, r);
+      g.addColorStop(0, full ? 'rgba(255,255,255,.9)' : 'rgba(180,225,255,.7)');
+      g.addColorStop(1, 'rgba(120,180,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(p.x - r, p.y - 22 - r, r * 2, r * 2);
+      // 汇聚环
+      ctx.strokeStyle = full ? 'rgba(255,240,180,.95)' : `rgba(200,235,255,${0.4 + chargeLevel * 0.5})`;
+      ctx.lineWidth = full ? 3 : 2;
+      const rot = lastT / 200;
+      for (let k = 0; k < 3; k++) {
+        const a = rot + k * 2.094;
+        const rr2 = r * (1.2 - chargeLevel * 0.5);
+        ART.ell(ctx, p.x + Math.cos(a) * rr2, p.y - 22 + Math.sin(a) * rr2 * 0.7, full ? 3 : 2.2, full ? 3 : 2.2, ctx.strokeStyle);
+      }
+      ctx.restore();
     }
   }
   function drawHurtFlash(dt) {
-    if (hurtT <= 0) return;
-    hurtT -= dt;
-    ctx.fillStyle = `rgba(220,60,70,${Math.min(0.32, hurtT * 0.8)})`;
-    ctx.fillRect(0, 0, cw, chh);
+    if (hurtT > 0) {
+      hurtT -= dt;
+      ctx.fillStyle = `rgba(220,60,70,${Math.min(0.32, hurtT * 0.8)})`;
+      ctx.fillRect(0, 0, cw, chh);
+    }
+    if (flashT > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${(flashT / flashMax) * 0.34})`;
+      ctx.fillRect(0, 0, cw, chh);
+    }
+    drawComboCounter();
   }
+  function drawComboCounter() {
+    const c = GAME.combo;
+    if (!c || c.n < 2) return;
+    const alpha = Math.min(1, c.t / 0.5);
+    const pop = comboPopT > 0 ? 1 + comboPopT * 2.2 : 1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    const x = cw - 130, y = chh * 0.42;
+    ctx.font = `italic 900 ${Math.round(46 * pop)}px "Trebuchet MS",sans-serif`;
+    ctx.fillStyle = '#FFF3B8';
+    ctx.strokeStyle = 'rgba(120,70,30,.85)'; ctx.lineWidth = 5;
+    ctx.strokeText(c.n, x, y); ctx.fillText(c.n, x, y);
+    ctx.font = '700 17px "PingFang SC",sans-serif';
+    ctx.fillStyle = '#FFE0A8';
+    ctx.strokeText('连击', x + 34, y - 4); ctx.fillText('连击', x + 34, y - 4);
+    ctx.restore();
+    if (comboPopT > 0) comboPopT -= 0.016;
+  }
+  let comboPopT = 0;
 
   /* ================= 小地图（Tab） ================= */
   function drawMinimap() {
@@ -632,13 +724,19 @@ const MAIN = (() => {
           ctx.globalAlpha = 1; break;
         }
         case 'dmg': {
-          p.y -= 34 * dt;
-          ctx.font = `bold ${p.big ? 19 : 15}px "Trebuchet MS","PingFang SC",sans-serif`;
+          p.y -= (p.crit ? 44 : 34) * dt;
+          const pop = p.crit ? (1 + Math.max(0, (p.life - 0.7) * 3) * 0.5) : 1;
+          ctx.font = `900 ${Math.round((p.big ? 21 : 15) * pop)}px "Trebuchet MS","PingFang SC",sans-serif`;
           ctx.textAlign = 'center';
           ctx.globalAlpha = Math.min(1, p.life * 2.5);
-          ctx.strokeStyle = 'rgba(40,20,26,.8)'; ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(40,20,26,.85)'; ctx.lineWidth = p.crit ? 4 : 3;
           ctx.strokeText(p.txt, p.x, p.y);
           ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y);
+          if (p.crit) {
+            ctx.font = `700 ${Math.round(11 * pop)}px "PingFang SC",sans-serif`;
+            ctx.fillStyle = '#FFD98A';
+            ctx.fillText('暴击!', p.x, p.y - 18 * pop);
+          }
           ctx.globalAlpha = 1; break;
         }
         case 'poof': {
@@ -681,8 +779,8 @@ const MAIN = (() => {
     hearts(npc) {
       for (let i = 0; i < 5; i++) P.push({ type: 'heart', x: npc.x + (Math.random() - 0.5) * 30, y: npc.y - 50 - Math.random() * 16, ph: Math.random() * 6.28, life: 1.2 + Math.random() * 0.5 });
     },
-    dmgText(x, y, n, col) {
-      P.push({ type: 'dmg', x: x + (Math.random() - 0.5) * 14, y, txt: String(Math.round(n)), col: col || '#FFF3B8', life: 0.8, big: n >= 12 });
+    dmgText(x, y, n, col, crit) {
+      P.push({ type: 'dmg', x: x + (Math.random() - 0.5) * 14, y, txt: (crit ? '' : '') + Math.round(n), col: col || '#FFF3B8', life: crit ? 1.0 : 0.8, big: crit || n >= 12, crit: !!crit });
     },
     poof(x, y, col) {
       for (let i = 0; i < 6; i++) {
@@ -691,6 +789,40 @@ const MAIN = (() => {
       }
     },
     hurt() { hurtT = 0.42; },
+    shake(amp) { shakeAmp = Math.max(shakeAmp, amp); shakeT = 0.32; },
+    flash(a) { flashT = a; flashMax = a; },
+    slash(x, y, ang, sweep, iron) { slashes.push({ x, y, ang, age: 0, dur: sweep ? 0.26 : 0.19, sweep, iron }); },
+    afterimage(p) { afterimages.push({ x: p.x, y: p.y, dir: p.dir, iron: GAME.selItem() && GAME.selItem().id === 'tool_sword_iron', life: 0.22, max: 0.22 }); },
+    shockwave(x, y) { shockwaves.push({ x, y, life: 0.5, max: 0.5 }); },
+    comboPop() { comboPopT = 0.2; },
+    shards(x, y, col, n) {
+      for (let i = 0; i < (n || 5); i++) {
+        const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 140;
+        P.push({ type: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.32 + Math.random() * 0.2, col });
+      }
+    },
+    magicTrail(x, y, big) {
+      P.push({ type: 'poof', x: x + (Math.random() - 0.5) * 6, y: y + (Math.random() - 0.5) * 6, vx: 0, vy: 0, life: big ? 0.4 : 0.28, max: big ? 0.4 : 0.28, col: big ? 'rgba(160,210,255,.8)' : 'rgba(140,195,255,.6)' });
+    },
+    magicBurst(x, y, big) {
+      const n = big ? 14 : 7;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, sp = (big ? 130 : 80) + Math.random() * 60;
+        P.push({ type: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35 + Math.random() * 0.25, col: big ? '#CFEBFF' : '#A8D8FF' });
+      }
+      P.push({ type: 'poof', x, y, vx: 0, vy: 0, life: 0.35, max: 0.35, col: big ? 'rgba(200,235,255,.9)' : 'rgba(160,210,255,.75)' });
+    },
+    deathBurst(x, y, col, big) {
+      const n = big ? 18 : 9;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, sp = (big ? 120 : 70) + Math.random() * 110;
+        P.push({ type: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, life: 0.4 + Math.random() * 0.35, col });
+      }
+      for (let i = 0; i < (big ? 8 : 4); i++) {
+        const a = i / (big ? 8 : 4) * Math.PI * 2;
+        P.push({ type: 'poof', x, y, vx: Math.cos(a) * (big ? 2 : 1.2), vy: Math.sin(a) * (big ? 2 : 1.2), life: 0.5, max: 0.5, col });
+      }
+    },
   };
 
   /* 确定性推进（供自动化测试/调试） */

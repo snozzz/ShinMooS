@@ -1224,8 +1224,24 @@ const ART = (() => {
      魔物 & 地下城
      ========================================================== */
   function drawMonster(ctx, m, t) {
+    // BOSS 跳劈：地面预警圈 + 落点标记
+    if (m.boss && (m.telegraphT > 0 || m.jumpT > 0)) {
+      const tgx = m.jumpT > 0 ? m.slamTX : m.x, tgy = m.jumpT > 0 ? m.slamTY : m.y;
+      const pulse = m.telegraphT > 0 ? (0.5 + 0.5 * Math.sin(t * 24)) : 0.9;
+      ctx.save();
+      ctx.strokeStyle = `rgba(232,90,90,${0.5 + pulse * 0.4})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(tgx, tgy + 6, 62, 30, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = `rgba(232,90,90,${0.12 + pulse * 0.14})`;
+      ctx.beginPath(); ctx.ellipse(tgx, tgy + 6, 62, 30, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,180,120,${pulse})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tgx - 16, tgy + 6); ctx.lineTo(tgx + 16, tgy + 6);
+      ctx.moveTo(tgx, tgy - 8); ctx.lineTo(tgx, tgy + 20); ctx.stroke();
+      ctx.restore();
+    }
     ctx.save();
-    ctx.translate(m.x, m.y);
+    ctx.translate(m.x, m.y - (m.airH || 0));
+    if (m.airH) shadow(ctx, 0, (m.airH || 0) + 2, 15 - m.airH * 0.08, 5, 0.2);
     if (m.dir === 1) ctx.scale(-1, 1);
     const flash = m.hitT > 0;
     const bob = Math.abs(Math.sin(m.phase * 1.6));
@@ -1301,6 +1317,65 @@ const ART = (() => {
       ctx.fillStyle = 'rgba(40,26,30,.55)'; rr(ctx, -w / 2, hh, w, 4.5, 2.5); ctx.fill();
       ctx.fillStyle = '#E86A6A'; rr(ctx, -w / 2 + 1, hh + 1, (w - 2) * Math.max(0, m.hp / m.maxHp), 2.5, 1.5); ctx.fill();
     }
+    ctx.restore();
+  }
+
+  /* 斩击弧光（p: {x,y,ang,age,dur,sweep,iron}） */
+  function drawSlash(ctx, s) {
+    const k = s.age / s.dur;                     // 0→1
+    if (k >= 1) return;
+    const alpha = Math.sin((1 - k) * Math.PI) * 0.95;
+    const reach = s.sweep ? 74 : 58;
+    const span = s.sweep ? Math.PI * 1.15 : Math.PI * 0.72;
+    const a0 = s.ang - span / 2 + span * k;      // 弧线随时间扫过
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.globalCompositeOperation = 'lighter';
+    // 外层宽弧
+    for (let layer = 0; layer < 2; layer++) {
+      const w = layer === 0 ? (s.sweep ? 15 : 11) : (s.sweep ? 6 : 4);
+      const rr2 = reach - layer * 6;
+      const col = s.iron
+        ? (layer === 0 ? `rgba(180,225,255,${alpha * 0.55})` : `rgba(255,255,255,${alpha})`)
+        : (layer === 0 ? `rgba(255,240,190,${alpha * 0.5})` : `rgba(255,255,255,${alpha})`);
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const a = a0 - span * 0.5 + (span * 0.5) * (i / 12);
+        const px = Math.cos(a) * rr2, py = Math.sin(a) * rr2 * 0.62;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    // 前端亮点
+    const tip = a0 - span * 0.0;
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ell(ctx, Math.cos(tip) * reach, Math.sin(tip) * reach * 0.62, 4, 4, `rgba(255,255,255,${alpha})`);
+    ctx.restore();
+  }
+
+  /* 冲刺残影 */
+  function drawAfterimage(ctx, a) {
+    const al = a.life / a.max;
+    ctx.save();
+    ctx.globalAlpha = al * 0.4;
+    ctx.translate(a.x, a.y);
+    if (a.dir === 1) ctx.scale(-1, 1);
+    ctx.fillStyle = a.iron ? '#A8D8F0' : '#F5B8C8';
+    ell(ctx, 0, -22, 13, 20, ctx.fillStyle);
+    ctx.restore();
+  }
+
+  /* 落地冲击波 */
+  function drawShockwave(ctx, s) {
+    const k = 1 - s.life / s.max;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(255,190,140,${(1 - k) * 0.8})`;
+    ctx.lineWidth = 5 * (1 - k) + 1;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y, 20 + k * 80, (20 + k * 80) * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1914,6 +1989,7 @@ const ART = (() => {
     drawHouse, drawShopB, drawStand, drawSmallHouse, drawBin, drawLamp, drawFountain, drawFence,
     drawShrine, drawStarStone, drawAnimal,
     drawMonster, drawDungeonTile, drawTorch, drawLadderDown, drawChest, drawDungeonDoor, drawCamp, dgnBand,
+    drawSlash, drawAfterimage, drawShockwave,
     drawChibi, drawCat, heartShape, star, shadow, shade, ell, rr, flowerShape,
     icon, FISH_COL,
   };

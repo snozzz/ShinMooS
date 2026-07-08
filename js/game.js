@@ -19,6 +19,7 @@ const GAME = (() => {
     lore: new Set(), purchased: new Set(), knowsFirebolt: false,
     invasionTonight: false, invasionSpawned: false, tonightKills: 0,
     returnPos: null,
+    combo: { n: 0, t: 0 }, hitstopT: 0,
   };
 
   /* ================= 初始化 ================= */
@@ -29,10 +30,12 @@ const GAME = (() => {
       name: name || '小星', hair: hairColor,
       energy: 100, maxEnergy: 100, money: 500,
       hp: 50, maxHp: 50, invulnT: 0,
+      dashT: 0, dashCd: 0, dashVx: 0, dashVy: 0, lastMoveX: 0, lastMoveY: 1,
       inv: new Array(24).fill(null), sel: 0,
       waterLeft: 40, waterCap: 40,
       acting: null, blinkT: 3, blink: false,
     };
+    G.combo = { n: 0, t: 0 }; G.hitstopT = 0;
     const inv = G.player.inv;
     inv[0] = { id: 'tool_hoe', n: 1 }; inv[1] = { id: 'tool_can', n: 1 };
     inv[2] = { id: 'tool_axe', n: 1 }; inv[3] = { id: 'tool_pick', n: 1 };
@@ -509,14 +512,16 @@ const GAME = (() => {
     UI.refreshHUD();
   }
 
-  function mkMonster(type, tx, ty, floor) {
+  function mkMonster(type, tx, ty, floor, hpScale) {
     const def = D.MONSTERS[type];
+    const hp = Math.floor((def.hp + Math.floor((floor || 1) * 1.2)) * (hpScale || 1));
     return {
       type, x: (tx + 0.5) * T, y: (ty + 0.6) * T,
-      hp: def.hp + Math.floor((floor || 1) * 1.2), maxHp: def.hp + Math.floor((floor || 1) * 1.2),
+      hp, maxHp: hp,
       dmg: def.dmg + Math.floor((floor || 1) / 4), speed: def.speed,
       dir: 0, phase: Math.random() * 6, state: 'wander', vx: 0, vy: 0,
       waitT: rnd(0.5, 2), moveT: 0, hitT: 0, atkCd: 0, kbx: 0, kby: 0, boss: !!def.boss,
+      floor: floor || 1, telegraphT: 0, slamCd: rnd(3, 5), jumpT: 0, jumpFromY: 0,
     };
   }
   function killMonster(m, list, i) {
@@ -525,9 +530,19 @@ const GAME = (() => {
     G.stats.kills++;
     if (!G.dungeon && G.invasionSpawned) G.tonightKills++;
     G.collected.add('mon_' + m.type);
-    MAIN.poof(m.x, m.y - 12, m.type === 'imp' ? '#B48AE8' : m.type === 'bat' ? '#8A7A9E' : '#8FD87A');
-    AUDIO.sfx('mondie');
+    const col = m.type === 'imp' ? '#B48AE8' : m.type === 'bat' ? '#8A7A9E' : '#8FD87A';
+    MAIN.deathBurst(m.x, m.y - 12, col, m.boss);
+    MAIN.shake(m.boss ? 6 : 1.6);
+    if (m.boss) { G.hitstopT = Math.max(G.hitstopT, 0.14); MAIN.flash(0.28); }
+    AUDIO.sfx(m.boss ? 'bossdie' : 'mondie');
     list.splice(i, 1);
+    // BOSS 死亡分裂两只小史莱姆
+    if (m.type === 'bigslime') {
+      for (const ox of [-0.6, 0.6]) {
+        const s = mkMonster('slime', (m.x / T + ox) | 0, m.y / T | 0, m.floor, 1);
+        s.x = m.x + ox * 40; s.y = m.y; list.push(s);
+      }
+    }
     if (G.dungeon && G.dungeon.monsters.length === 0) onFloorCleared();
     checkAch();
   }
@@ -543,6 +558,38 @@ const GAME = (() => {
         m.kbx *= 0.82; m.kby *= 0.82;
       }
       const dx = p.x - m.x, dy = (p.y - 14) - m.y, d = Math.hypot(dx, dy);
+
+      /* —— BOSS 跳劈 —— */
+      if (m.boss) {
+        m.slamCd -= dt;
+        if (m.jumpT > 0) {                       // 腾空中
+          m.jumpT -= dt;
+          const prog = 1 - m.jumpT / 0.7;
+          const tdx = m.slamTX - m.x, tdy = m.slamTY - m.y;
+          m.x += tdx * dt / Math.max(0.05, m.jumpT);
+          m.y += tdy * dt / Math.max(0.05, m.jumpT);
+          m.airH = Math.sin(prog * Math.PI) * 70;
+          if (m.jumpT <= 0) {                    // 落地
+            m.airH = 0; MAIN.shake(7); G.hitstopT = Math.max(G.hitstopT, 0.06);
+            MAIN.shockwave(m.x, m.y - 6);
+            AUDIO.sfx('slam');
+            if (Math.hypot(p.x - m.x, (p.y - 14) - m.y) < 82) hurtPlayer(m.dmg + 6, m.x, m.y);
+            m.slamCd = rnd(3.5, 5.5);
+          }
+          continue;
+        }
+        if (m.telegraphT > 0) {                  // 预警蓄力（不动）
+          m.telegraphT -= dt;
+          if (m.telegraphT <= 0) {
+            m.jumpT = 0.7; m.slamTX = p.x; m.slamTY = p.y - 14; m.jumpFromY = m.y;
+          }
+          continue;
+        }
+        if (m.slamCd <= 0 && d < T * 6 && d > 40) {
+          m.telegraphT = 0.7; AUDIO.sfx('charge'); continue;
+        }
+      }
+
       if (d < T * 6.2) {           // 追击
         const sp = m.speed * (m.type === 'imp' ? (0.75 + 0.5 * Math.abs(Math.sin(m.phase))) : 1);
         let vx = dx / d, vy = dy / d;
@@ -580,34 +627,61 @@ const GAME = (() => {
     }
   }
 
-  /* —— 剑击（applyTool 调用） —— */
+  /* —— 剑击（applyTool 调用）：三连击横扫 · 暴击 · 打击停顿 —— */
   function swordApply(tool) {
     const p = G.player;
     const base = D.SWORD_DMG[tool] || 5;
     const fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir];
     const list = monsterList();
-    let hitAny = false;
+    const willSweep = G.combo.n > 0 && (G.combo.n + 1) % 3 === 0;   // 每第 3 击横扫
+    MAIN.slash(p.x, p.y - 18, Math.atan2(fv[1], fv[0]), willSweep, tool === 'tool_sword_iron');
+    let hitAny = false, anyCrit = false;
     for (let i = list.length - 1; i >= 0; i--) {
       const m = list[i];
       const dx = m.x - p.x, dy = m.y - (p.y - 14), d = Math.hypot(dx, dy);
-      if (d > 78) continue;
-      const dot = (dx * fv[0] + dy * fv[1]) / (d || 1);
-      if (dot < 0.3 && d > 30) continue;
-      const dmg = base + ri(0, 2);
-      m.hp -= dmg; m.hitT = 0.18; hitAny = true;
-      m.kbx = (dx / (d || 1)) * 260; m.kby = (dy / (d || 1)) * 260;
-      MAIN.dmgText(m.x, m.y - 34, dmg, '#FFF3B8');
+      if (d > (willSweep ? 102 : 78)) continue;
+      if (!willSweep) {
+        const dot = (dx * fv[0] + dy * fv[1]) / (d || 1);
+        if (dot < 0.3 && d > 30) continue;
+      }
+      const crit = Math.random() < 0.12 + Math.min(0.1, G.combo.n * 0.012);
+      const dmg = Math.round((base + ri(0, 2)) * (willSweep ? 1.6 : 1) * (crit ? 1.8 : 1));
+      m.hp -= dmg; m.hitT = 0.18; hitAny = true; anyCrit = anyCrit || crit;
+      const kb = willSweep ? 330 : 260;
+      m.kbx = (dx / (d || 1)) * kb; m.kby = (dy / (d || 1)) * kb;
+      MAIN.dmgText(m.x, m.y - 34, dmg, crit ? '#FFB35A' : '#FFF3B8', crit);
+      MAIN.shards(m.x, m.y - 16, crit ? '#FFD98A' : '#FFF6E0', crit ? 7 : 4);
       if (m.hp <= 0) killMonster(m, list, i);
     }
-    AUDIO.sfx(hitAny ? 'hit' : 'swing');
+    if (hitAny) {
+      G.combo.n++; G.combo.t = 2.4;
+      MAIN.comboPop(G.combo.n);
+      G.hitstopT = Math.max(G.hitstopT, anyCrit ? 0.09 : willSweep ? 0.1 : 0.045);
+      MAIN.shake(anyCrit ? 4.5 : willSweep ? 5 : 2.2);
+      AUDIO.sfx(anyCrit ? 'crit' : willSweep ? 'spin' : 'hit');
+    } else AUDIO.sfx(willSweep ? 'spin' : 'swing');
+  }
+  /* —— 冲刺（Shift）—— */
+  function dash() {
+    const p = G.player;
+    if (G.state !== 'play' || p.dashCd > 0 || p.dashT > 0 || G.fishing || p.hp <= 0) return;
+    let dx = p.lastMoveX, dy = p.lastMoveY;
+    if (!dx && !dy) { const fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir]; dx = fv[0]; dy = fv[1]; }
+    const d = Math.hypot(dx, dy) || 1;
+    p.dashT = 0.17; p.dashCd = 1.05;
+    p.dashVx = dx / d * 800; p.dashVy = dy / d * 800;
+    p.invulnT = Math.max(p.invulnT, 0.32);
+    p.acting = null;
+    AUDIO.sfx('dash');
   }
 
-  /* —— 星火术 —— */
-  function castFirebolt() {
+  /* —— 星火术：点按速射 / 长按蓄力 —— */
+  function castFirebolt(charged) {
     const p = G.player;
     if (!G.knowsFirebolt) { UI.toast('还没有学会魔法……听说菈菈那里有一本书', '📕'); return; }
     if (p.acting || G.fishing || p.hp <= 0) return;
-    if (!spendEnergy(D.FIREBOLT.cost)) return;
+    const cost = charged ? D.FIREBOLT.cost * 2 : D.FIREBOLT.cost;
+    if (!spendEnergy(cost)) return;
     let vx, vy;
     const mw = MAIN.mouseWorld;
     if (mw) {
@@ -618,29 +692,56 @@ const GAME = (() => {
       const fv = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.dir];
       vx = fv[0]; vy = fv[1];
     }
-    G.projectiles.push({ x: p.x, y: p.y - 24, vx: vx * D.FIREBOLT.speed, vy: vy * D.FIREBOLT.speed, life: 1.5 });
-    AUDIO.sfx('firebolt');
+    const spd = D.FIREBOLT.speed * (charged ? 0.85 : 1);
+    G.projectiles.push({ x: p.x + vx * 20, y: p.y - 24 + vy * 20, vx: vx * spd, vy: vy * spd, life: charged ? 2 : 1.5, charged: !!charged });
+    if (charged) { MAIN.shake(2.5); MAIN.magicBurst(p.x + vx * 20, p.y - 24 + vy * 20, true); }
+    AUDIO.sfx(charged ? 'firebolt_big' : 'firebolt');
+  }
+  /* 蓄力状态（main.js 按住 V 时驱动） */
+  function fireboltCharge(dt) {
+    const p = G.player;
+    if (!G.knowsFirebolt || p.hp <= 0) return 0;
+    G.chargeT = (G.chargeT || 0) + dt;
+    return Math.min(1, G.chargeT / 0.7);
+  }
+  function fireboltRelease() {
+    const full = (G.chargeT || 0) >= 0.7;
+    G.chargeT = 0;
+    castFirebolt(full);
   }
   function updateProjectiles(dt) {
     const list = monsterList();
     for (let i = G.projectiles.length - 1; i >= 0; i--) {
       const b = G.projectiles[i];
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      b.trailT = (b.trailT || 0) - dt;
+      if (b.trailT <= 0) { MAIN.magicTrail(b.x, b.y, b.charged); b.trailT = 0.02; }
       const tx = b.x / T | 0, ty = b.y / T | 0;
       const blocked = G.dungeon ? dgnBlockedTile(tx, ty) : WORLD.isBlocked(tx, ty);
       let dead = b.life <= 0 || blocked;
+      const r = b.charged ? 40 : 27;
       for (let j = list.length - 1; j >= 0 && !dead; j--) {
         const m = list[j];
-        if (Math.hypot(m.x - b.x, m.y - 14 - b.y) < 27) {
-          const dmg = D.FIREBOLT.dmg + ri(0, 3);
-          m.hp -= dmg; m.hitT = 0.18;
-          m.kbx = b.vx * 0.4; m.kby = b.vy * 0.4;
-          MAIN.dmgText(m.x, m.y - 34, dmg, '#A8E8FF');
+        if (Math.hypot(m.x - b.x, m.y - 14 - b.y) < r) {
+          const dmg = Math.round((D.FIREBOLT.dmg + ri(0, 3)) * (b.charged ? 2.4 : 1));
+          m.hp -= dmg; m.hitT = 0.2;
+          m.kbx = b.vx * (b.charged ? 0.6 : 0.4); m.kby = b.vy * (b.charged ? 0.6 : 0.4);
+          MAIN.dmgText(m.x, m.y - 34, dmg, '#A8E8FF', b.charged);
+          MAIN.shards(m.x, m.y - 16, '#BFE8FF', b.charged ? 8 : 4);
           if (m.hp <= 0) killMonster(m, list, j);
-          dead = true;
+          if (!b.charged) dead = true;   // 蓄力弹穿透
+          else b.pierced = (b.pierced || 0) + 1;
         }
       }
-      if (dead) { MAIN.poof(b.x, b.y, '#8FD0FF'); G.projectiles.splice(i, 1); }
+      if (b.charged) {
+        MAIN.shake(0.6);
+        if (b.pierced >= 4) dead = true;
+      }
+      if (dead) {
+        MAIN.magicBurst(b.x, b.y, b.charged);
+        if (b.charged) { MAIN.shake(3); G.hitstopT = Math.max(G.hitstopT, 0.05); }
+        G.projectiles.splice(i, 1);
+      }
     }
   }
 
@@ -972,6 +1073,12 @@ const GAME = (() => {
   /* ================= 主更新 ================= */
   function update(dt, input) {
     if (G.state !== 'play') return;
+    // 打击停顿：定住世界一瞬，放大冲击感
+    if (G.hitstopT > 0) {
+      G.hitstopT -= dt;
+      G.player.invulnT = Math.max(0, G.player.invulnT - dt);
+      return;
+    }
     const p = G.player;
     // 时间流动
     G.time.minutes += dt * (10 / 7);
@@ -983,18 +1090,28 @@ const GAME = (() => {
       if (!p.acting.applied && p.acting.t >= p.acting.dur * 0.55) { p.acting.applied = true; applyTool(p.acting); }
       if (p.acting.t >= p.acting.dur) p.acting = null;
     }
-    // 移动
-    if (!p.acting && !G.fishing) {
+    // 冲刺
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      moveWithCollision(p, p.dashVx * dt, p.dashVy * dt);
+      p.moving = true; p.phase += dt * 16;
+      MAIN.afterimage(p);
+    } else if (!p.acting && !G.fishing) {
+      // 移动
       let mx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       let my = (input.down ? 1 : 0) - (input.up ? 1 : 0);
       if (mx || my) {
         const len = Math.hypot(mx, my); mx /= len; my /= len;
+        p.lastMoveX = mx; p.lastMoveY = my;
         const sp = 225 * dt;
         moveWithCollision(p, mx * sp, my * sp);
         p.moving = true; p.phase += dt * 10.5;
         p.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? 1 : 2) : (my < 0 ? 3 : 0);
       } else p.moving = false;
     } else p.moving = false;
+    // 连击窗口
+    if (G.combo.t > 0) { G.combo.t -= dt; if (G.combo.t <= 0) G.combo.n = 0; }
     // 眨眼 & 无敌帧
     p.blinkT -= dt; if (p.blinkT < 0) p.blinkT = rnd(2.2, 5);
     p.blink = p.blinkT < 0.12;
@@ -1293,7 +1410,7 @@ const GAME = (() => {
     update, useTool, interact, giftToNearby, eatSelected, endDay,
     addItem, buy, sellFromInv, shipFromInv, unship,
     fishInput, heartsLv, achStats,
-    castFirebolt, lalaBuy, unlockLore, hasSword,
+    castFirebolt, fireboltCharge, fireboltRelease, dash, lalaBuy, unlockLore, hasSword,
     season, hourF, isNight, timeLabel, dateLabel, targetTile, selItem,
   });
 })();
